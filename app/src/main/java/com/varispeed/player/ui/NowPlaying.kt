@@ -219,7 +219,7 @@ fun VarispeedPanel(ui: PlayerUi, tracker: PlaybackTracker) {
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                Switch(checked = tracker.keepRate, onCheckedChange = { tracker.setKeepRate(it) })
+                Switch(checked = tracker.keepRate, onCheckedChange = { tracker.updateKeepRate(it) })
             }
         }
     }
