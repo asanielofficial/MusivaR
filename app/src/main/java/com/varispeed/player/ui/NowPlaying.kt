@@ -33,15 +33,12 @@ import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -56,7 +53,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,10 +68,11 @@ import kotlin.math.roundToInt
 @Composable
 fun MiniPlayer(ui: PlayerUi, onClick: () -> Unit) {
     val md = ui.item?.mediaMetadata ?: return
-    val glass = LocalGlass.current
+    val luna = LocalLuna.current
     Surface(
-        color = if (glass.enabled) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth().glassPanel(RectangleShape).clickable(onClick = onClick),
+        color = if (luna.enabled) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.fillMaxWidth().raisedPanel().clickable(onClick = onClick),
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             ui.item?.let { mi ->
@@ -105,6 +102,7 @@ fun MiniPlayer(ui: PlayerUi, onClick: () -> Unit) {
 fun NowPlaying(ui: PlayerUi, tracker: PlaybackTracker, onClose: () -> Unit) {
     var showQueue by remember { mutableStateOf(false) }
     val player = ui.player
+    val luna = LocalLuna.current
 
     AppBackground(Modifier.pointerInput(Unit) {}) {
         if (showQueue) {
@@ -119,11 +117,17 @@ fun NowPlaying(ui: PlayerUi, tracker: PlaybackTracker, onClose: () -> Unit) {
             }
         }
 
-        Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp).padding(bottom = 8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, "Close") }
-                Text("Now playing", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                IconButton(onClick = { showQueue = true }) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "Queue") }
+        // In Luna the whole player sits on one raised window-face panel so every bit of text has a solid backdrop.
+        Column(
+            Modifier.fillMaxSize().systemBarsPadding().padding(if (luna.enabled) 6.dp else 0.dp)
+                .raisedPanel().padding(horizontal = if (luna.enabled) 12.dp else 20.dp).padding(bottom = 8.dp),
+        ) {
+            Row(Modifier.fillMaxWidth().titleBar(), verticalAlignment = Alignment.CenterVertically) {
+                ProvideTitleColors {
+                    IconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, "Close") }
+                    Text("Now playing", Modifier.weight(1f), style = titleTextStyle().copy(fontSize = 18.sp))
+                    IconButton(onClick = { showQueue = true }) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "Queue") }
+                }
             }
 
             BoxWithConstraints(
@@ -158,7 +162,7 @@ fun NowPlaying(ui: PlayerUi, tracker: PlaybackTracker, onClose: () -> Unit) {
             val frac = drag ?: (ui.positionMs.toFloat() / dur).coerceIn(0f, 1f)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(formatTime((frac * dur).toLong()), Modifier.width(46.dp), style = MaterialTheme.typography.labelMedium)
-                Slider(
+                AppSlider(
                     value = frac,
                     onValueChange = { drag = it },
                     onValueChangeFinished = {
@@ -175,28 +179,37 @@ fun NowPlaying(ui: PlayerUi, tracker: PlaybackTracker, onClose: () -> Unit) {
 
             // Transport
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { player.shuffleModeEnabled = !ui.shuffle }) {
+                AppIconButton(onClick = { player.shuffleModeEnabled = !ui.shuffle }, selected = ui.shuffle) {
                     Icon(
                         Icons.Filled.Shuffle, "Shuffle",
-                        tint = if (ui.shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = when {
+                            luna.enabled -> LocalContentColor.current
+                            ui.shuffle -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     )
                 }
-                IconButton(onClick = { player.seekToPrevious() }) { Icon(Icons.Filled.SkipPrevious, "Previous", Modifier.size(32.dp)) }
-                FilledIconButton(onClick = { if (ui.isPlaying) player.pause() else player.play() }, modifier = Modifier.size(60.dp)) {
-                    Icon(if (ui.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play/pause", Modifier.size(34.dp))
-                }
-                IconButton(onClick = { player.seekToNext() }) { Icon(Icons.Filled.SkipNext, "Next", Modifier.size(32.dp)) }
-                IconButton(onClick = {
-                    player.repeatMode = when (ui.repeatMode) {
-                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                        else -> Player.REPEAT_MODE_OFF
-                    }
-                }) {
+                AppIconButton(onClick = { player.seekToPrevious() }) { Icon(Icons.Filled.SkipPrevious, "Previous", Modifier.size(28.dp)) }
+                PlayOrb(playing = ui.isPlaying, onClick = { if (ui.isPlaying) player.pause() else player.play() }, size = 64.dp)
+                AppIconButton(onClick = { player.seekToNext() }) { Icon(Icons.Filled.SkipNext, "Next", Modifier.size(28.dp)) }
+                AppIconButton(
+                    onClick = {
+                        player.repeatMode = when (ui.repeatMode) {
+                            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                            else -> Player.REPEAT_MODE_OFF
+                        }
+                    },
+                    selected = ui.repeatMode != Player.REPEAT_MODE_OFF,
+                ) {
                     Icon(
                         if (ui.repeatMode == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
                         "Repeat",
-                        tint = if (ui.repeatMode == Player.REPEAT_MODE_OFF) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                        tint = when {
+                            luna.enabled -> LocalContentColor.current
+                            ui.repeatMode == Player.REPEAT_MODE_OFF -> MaterialTheme.colorScheme.onSurfaceVariant
+                            else -> MaterialTheme.colorScheme.primary
+                        },
                     )
                 }
             }
@@ -225,8 +238,8 @@ fun VarispeedDropdown(ui: PlayerUi, tracker: PlaybackTracker) {
         if (commit) tracker.persistRate()
     }
 
-    val glass = LocalGlass.current
-    val container = if (glass.enabled) Modifier.glassPanel()
+    val luna = LocalLuna.current
+    val container = if (luna.enabled) Modifier.sunkenPanel()
     else Modifier.clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
 
     Column(Modifier.fillMaxWidth().padding(top = 4.dp).then(container)) {
@@ -240,7 +253,7 @@ fun VarispeedDropdown(ui: PlayerUi, tracker: PlaybackTracker) {
         }
         AnimatedVisibility(open) {
             Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp)) {
-                Slider(
+                AppSlider(
                     value = shownSt.toFloat(),
                     onValueChange = {
                         val v = if (snap) it.roundToInt().toFloat() else it
@@ -280,24 +293,26 @@ fun VarispeedDropdown(ui: PlayerUi, tracker: PlaybackTracker) {
 
 @Composable
 private fun NudgeButton(label: String, modifier: Modifier, tonal: Boolean = false, onClick: () -> Unit) {
-    val pad = PaddingValues(horizontal = 2.dp, vertical = 8.dp)
-    val text: @Composable () -> Unit = { Text(label, fontSize = 12.sp, maxLines = 1, softWrap = false) }
-    if (tonal) FilledTonalButton(onClick, modifier, contentPadding = pad) { text() }
-    else OutlinedButton(onClick, modifier, contentPadding = pad) { text() }
+    AppButton(onClick, modifier, tonal = tonal, contentPadding = PaddingValues(horizontal = 2.dp, vertical = 8.dp)) {
+        Text(label, fontSize = 12.sp, maxLines = 1, softWrap = false)
+    }
 }
 
 @Composable
 fun QueueView(ui: PlayerUi, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val player = ui.player
+    val luna = LocalLuna.current
     val items = remember(ui.queueVersion) { List(player.mediaItemCount) { player.getMediaItemAt(it) } }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = ui.currentIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0)))
 
-    Column(modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            Text("Queue (${items.size})", style = MaterialTheme.typography.titleMedium)
+    Column(modifier.fillMaxSize().padding(if (luna.enabled) 6.dp else 0.dp).raisedPanel()) {
+        Row(Modifier.fillMaxWidth().titleBar(), verticalAlignment = Alignment.CenterVertically) {
+            ProvideTitleColors {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                Text("Queue (${items.size})", style = titleTextStyle().copy(fontSize = 18.sp))
+            }
         }
-        LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
+        LazyColumn(state = listState, modifier = Modifier.weight(1f).padding(if (luna.enabled) 6.dp else 0.dp).sunkenPanel()) {
             itemsIndexed(items) { i, mi ->
                 ListItem(
                     headlineContent = { Text(mi.mediaMetadata.title?.toString() ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },

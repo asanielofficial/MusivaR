@@ -108,7 +108,7 @@ fun AlphaIndex(firstIndex: Map<Char, Int>, modifier: Modifier = Modifier, onJump
                     c.toString(),
                     fontSize = 10.sp,
                     lineHeight = 10.sp,
-                    color = if (c in firstIndex) colors.primary else colors.onSurface.copy(alpha = 0.3f),
+                    color = if (c in firstIndex) colors.primary else colors.onSurface.copy(alpha = 0.5f),
                 )
             }
         }

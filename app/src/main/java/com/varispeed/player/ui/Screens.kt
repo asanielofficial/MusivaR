@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -59,7 +58,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -106,7 +104,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
     val tracker = ctx.app.tracker
     val queueStore = ctx.app.queueStore
     val themeStore = ctx.app.themeStore
-    val glass = LocalGlass.current
+    val luna = LocalLuna.current
 
     val songs by vm.songs.collectAsState()
     val loading by vm.loading.collectAsState()
@@ -159,24 +157,28 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
         AppBackground {
             Scaffold(
                 containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onBackground,
                 topBar = {
                     TopAppBar(
-                        title = { Text("MusivaR") },
+                        title = { Text("MusivaR", style = titleTextStyle()) },
                         actions = { IconButton(onClick = { showSettings = true }) { Icon(Icons.Filled.Settings, "Settings") } },
-                        colors = if (glass.enabled) {
-                            TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent)
+                        colors = if (luna.enabled) {
+                            TopAppBarDefaults.topAppBarColors(
+                                containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent,
+                                titleContentColor = luna.titleText, actionIconContentColor = luna.titleText,
+                            )
                         } else {
                             TopAppBarDefaults.topAppBarColors()
                         },
-                        modifier = Modifier.glassPanel(RectangleShape),
+                        modifier = Modifier.titleBar(),
                     )
                 },
                 bottomBar = {
                     Column {
                         MiniPlayer(ui) { showPlayer = true }
                         NavigationBar(
-                            containerColor = if (glass.enabled) Color.Transparent else NavigationBarDefaults.containerColor,
-                            modifier = Modifier.glassPanel(RectangleShape),
+                            containerColor = if (luna.enabled) Color.Transparent else NavigationBarDefaults.containerColor,
+                            modifier = Modifier.titleBar(),
                         ) {
                             NAV.forEachIndexed { i, item ->
                                 NavigationBarItem(
@@ -184,6 +186,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                                     onClick = { tab = i; stack = emptyList() },
                                     icon = { Icon(item.icon, item.label) },
                                     label = { Text(item.label) },
+                                    colors = navItemColors(),
                                 )
                             }
                         }
@@ -194,8 +197,9 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                     Modifier
                         .padding(padding)
                         .fillMaxSize()
-                        .padding(horizontal = if (glass.enabled) 8.dp else 0.dp, vertical = if (glass.enabled) 6.dp else 0.dp)
-                        .glassPanel(),
+                        .padding(if (luna.enabled) 6.dp else 0.dp)
+                        .sunkenPanel()
+                        .padding(if (luna.enabled) 2.dp else 0.dp),
                 ) {
                     when {
                         !hasPermission -> Column(
@@ -204,7 +208,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text("Allow access to your music files to build your library.")
-                            Button(onClick = onRequestPermission, Modifier.padding(top = 16.dp)) { Text("Grant access") }
+                            AppButton(onClick = onRequestPermission, Modifier.padding(top = 16.dp), tonal = true) { Text("Grant access") }
                         }
 
                         stack.isNotEmpty() -> DetailScreen(
@@ -311,7 +315,7 @@ private fun SongsTab(
                 placeholder = { Text("Search ${songs.size} songs") }, modifier = Modifier.weight(1f),
             )
             Box {
-                TextButton(onClick = { sortMenu = true }) { Text(sort.label) }
+                AppButton(onClick = { sortMenu = true }, Modifier.padding(start = 8.dp)) { Text(sort.label) }
                 DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                     SortMode.entries.forEach { m ->
                         DropdownMenuItem(text = { Text(m.label) }, onClick = { sortName = m.name; sortMenu = false })
@@ -354,7 +358,7 @@ private fun PlaylistsTab(playlists: List<PlaylistEntity>, vm: LibraryViewModel, 
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<PlaylistEntity?>(null) }
     Column(Modifier.fillMaxSize()) {
-        TextButton(onClick = { creating = true }, Modifier.padding(horizontal = 8.dp)) { Text("+ New playlist") }
+        AppButton(onClick = { creating = true }, Modifier.padding(8.dp)) { Text("+ New playlist") }
         LazyColumn(Modifier.weight(1f)) {
             items(playlists, key = { it.id }) { p ->
                 ListItem(
@@ -415,13 +419,13 @@ private fun DetailScreen(
                 Text(detail.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${list.size} songs", style = MaterialTheme.typography.bodySmall)
             }
-            TextButton(onClick = { player.shuffleModeEnabled = false; playList(list, 0) }) { Text("Play") }
-            TextButton(onClick = {
+            AppButton(onClick = { player.shuffleModeEnabled = false; playList(list, 0) }, Modifier.padding(end = 6.dp)) { Text("Play") }
+            AppButton(onClick = {
                 if (list.isNotEmpty()) {
                     player.shuffleModeEnabled = true
                     playList(list, list.indices.random())
                 }
-            }) { Text("Shuffle") }
+            }, Modifier.padding(end = 6.dp)) { Text("Shuffle") }
         }
         SongList(list, stats, actions, Modifier.weight(1f), onPlay = { i -> playList(list, i) }, onRemove = removeAction)
     }
