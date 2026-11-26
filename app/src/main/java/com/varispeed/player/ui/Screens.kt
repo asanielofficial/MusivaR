@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -72,7 +73,7 @@ class SongActions(
     val addToPlaylist: (Song) -> Unit,
 )
 
-private data class Group(val key: String, val title: String, val subtitle: String)
+private data class Group(val key: String, val title: String, val subtitle: String, val art: Song?)
 
 private val TABS = listOf("Songs", "Albums", "Artists", "Folders", "Playlists", "Top")
 
@@ -82,11 +83,16 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
     val ctx = LocalContext.current
     val player = ctx.app.player
     val tracker = ctx.app.tracker
+    val queueStore = ctx.app.queueStore
 
     val songs by vm.songs.collectAsState()
     val loading by vm.loading.collectAsState()
     val stats by vm.stats.collectAsState()
     val playlists by vm.playlists.collectAsState()
+
+    LaunchedEffect(songs) {
+        if (songs.isNotEmpty()) queueStore.restore(songs)
+    }
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var stack by remember { mutableStateOf(listOf<Detail>()) }
@@ -162,14 +168,14 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                             1 -> GroupList(
                                 remember(songs) {
                                     songs.groupBy { it.albumId }.map { (id, l) ->
-                                        Group(id.toString(), l.first().album, "${l.first().artist} · ${l.size} songs")
+                                        Group(id.toString(), l.first().album, "${l.first().artist} · ${l.size} songs", l.first())
                                     }.sortedBy { it.title.lowercase() }
                                 },
                             ) { g -> stack = stack + Detail(Kind.Album, g.key, g.title) }
 
                             2 -> GroupList(
                                 remember(songs) {
-                                    songs.groupBy { it.artist }.map { (a, l) -> Group(a, a, "${l.size} songs") }
+                                    songs.groupBy { it.artist }.map { (a, l) -> Group(a, a, "${l.size} songs", l.first()) }
                                         .sortedBy { it.title.lowercase() }
                                 },
                             ) { g -> stack = stack + Detail(Kind.Artist, g.key, g.title) }
@@ -177,7 +183,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                             3 -> GroupList(
                                 remember(songs) {
                                     songs.groupBy { it.folder }.map { (f, l) ->
-                                        Group(f, f.substringAfterLast('/'), "$f · ${l.size} songs")
+                                        Group(f, f.substringAfterLast('/'), "$f · ${l.size} songs", l.first())
                                     }.sortedBy { it.title.lowercase() }
                                 },
                             ) { g -> stack = stack + Detail(Kind.Folder, g.key, g.title) }
@@ -291,6 +297,7 @@ private fun GroupList(groups: List<Group>, onClick: (Group) -> Unit) {
             ListItem(
                 headlineContent = { Text(g.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 supportingContent = { Text(g.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                leadingContent = { g.art?.let { ArtImage("alb${it.albumId}", it.uri, it.folder, 48.dp) } },
                 modifier = Modifier.clickable { onClick(g) },
             )
         }
@@ -390,6 +397,7 @@ fun SongList(
             ListItem(
                 headlineContent = { Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 supportingContent = { Text("${s.artist} · ${s.album}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                leadingContent = { ArtImage("alb${s.albumId}", s.uri, s.folder, 48.dp) },
                 trailingContent = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(horizontalAlignment = Alignment.End) {

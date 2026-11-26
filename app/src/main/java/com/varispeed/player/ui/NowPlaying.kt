@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,6 +31,7 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,6 +64,10 @@ fun MiniPlayer(ui: PlayerUi, onClick: () -> Unit) {
     val md = ui.item?.mediaMetadata ?: return
     Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth().navigationBarsPadding().clickable(onClick = onClick)) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            ui.item?.let { mi ->
+                ArtImage(mi.mediaId, mi.localConfiguration?.uri, java.io.File(mi.mediaId).parent, 44.dp)
+                Spacer(Modifier.width(12.dp))
+            }
             Column(Modifier.weight(1f)) {
                 Text(md.title?.toString() ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
                 val speedText = if (kotlin.math.abs(ui.speed - 1f) > 0.0005f)
@@ -108,6 +115,15 @@ fun NowPlaying(ui: PlayerUi, tracker: PlaybackTracker, onClose: () -> Unit) {
             }
 
             val md = ui.item?.mediaMetadata
+            ui.item?.let { mi ->
+                ArtImage(
+                    key = mi.mediaId,
+                    uri = mi.localConfiguration?.uri,
+                    folder = java.io.File(mi.mediaId).parent,
+                    size = 280.dp,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
+            }
             Text(md?.title?.toString() ?: "Nothing playing", style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text("${md?.artist ?: ""}  ·  ${md?.albumTitle ?: ""}", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
@@ -202,10 +218,11 @@ fun VarispeedPanel(ui: PlayerUi, tracker: PlaybackTracker) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick = { setSemitones(if (snap) st.roundToInt() - 1.0 else st - 1.0, true) }, Modifier.weight(1f)) { Text("−1 st") }
                 OutlinedButton(onClick = { setSemitones(st - 0.1, true) }, Modifier.weight(1f)) { Text("−10 ¢") }
+                // Middle button: back to the original speed and pitch.
+                FilledTonalButton(onClick = { setSemitones(0.0, true) }, Modifier.weight(1f)) { Text("∓0") }
                 OutlinedButton(onClick = { setSemitones(st + 0.1, true) }, Modifier.weight(1f)) { Text("+10 ¢") }
                 OutlinedButton(onClick = { setSemitones(if (snap) st.roundToInt() + 1.0 else st + 1.0, true) }, Modifier.weight(1f)) { Text("+1 st") }
             }
-            TextButton(onClick = { setSemitones(0.0, true) }) { Text("Reset to original") }
             HorizontalDivider()
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Snap slider to whole semitones", Modifier.weight(1f))

@@ -18,6 +18,8 @@ Range is -12 to +12 semitones (0.5x to 2x). It replaces ExoPlayer's Sonic-based 
 - Rate is remembered per song (or one global setting if you turn on "keep across songs")
 - Play counts + last played, stored by file path. A play counts after min(30 s, half the song)
 - Playlists
+- Resumes the last queue, song and position on restart (loaded paused)
+- Cover art in lists and the player (embedded art, or cover.jpg / folder.jpg in the song's folder)
 - JSON export / import of play counts, saved rates and playlists (Settings gear)
 
 ## Build
@@ -31,5 +33,5 @@ Unit test for the resampler (pitch, length, unity transparency): `./gradlew :app
 
 ## Not included yet
 
-Gapless is whatever ExoPlayer provides. Not yet: remembering the queue across app restarts, EQ, lyrics, tag editing,
-widgets, Android Auto, album art in lists (the notification uses embedded art), and importing Musicolet's backup.
+Importing Musicolet's backup, tag editing, EQ, lyrics, widgets, Android Auto.
+Gapless is whatever ExoPlayer provides.
