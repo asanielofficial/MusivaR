@@ -13,6 +13,7 @@ import com.varispeed.player.audio.VarispeedRenderersFactory
 import com.varispeed.player.data.AppDatabase
 import com.varispeed.player.playback.PlaybackTracker
 import com.varispeed.player.playback.QueueStore
+import com.varispeed.player.ui.ThemeStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,4 +50,6 @@ class VarispeedApp : Application() {
     val tracker: PlaybackTracker by lazy { PlaybackTracker(player, db.statsDao(), prefs, scope) }
 
     val queueStore: QueueStore by lazy { QueueStore(this, player, prefs, scope) }
+
+    val themeStore: ThemeStore by lazy { ThemeStore(prefs) }
 }

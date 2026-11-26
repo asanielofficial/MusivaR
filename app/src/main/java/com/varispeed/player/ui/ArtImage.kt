@@ -94,9 +94,9 @@ object ArtCache {
 }
 
 @Composable
-fun ArtImage(key: String, uri: Uri?, folder: String?, size: Dp, modifier: Modifier = Modifier) {
+fun ArtImage(key: String, uri: Uri?, folder: String?, size: Dp, modifier: Modifier = Modifier, loadSize: Dp = size) {
     val ctx = LocalContext.current.applicationContext
-    val px = with(LocalDensity.current) { size.roundToPx() }
+    val px = with(LocalDensity.current) { loadSize.roundToPx() }
     val bitmap by produceState<Bitmap?>(initialValue = null, key, px) {
         value = if (uri == null) null else ArtCache.get(ctx, key, uri, folder, px)
     }

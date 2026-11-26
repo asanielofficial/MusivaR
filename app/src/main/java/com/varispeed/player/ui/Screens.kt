@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,10 +16,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -30,14 +37,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScrollableTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -45,10 +53,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,6 +69,7 @@ import com.varispeed.player.app
 import com.varispeed.player.data.PlaylistEntity
 import com.varispeed.player.data.Song
 import com.varispeed.player.data.StatsEntity
+import kotlinx.coroutines.launch
 
 enum class SortMode(val label: String) {
     Title("Title"), Artist("Artist"), Album("Album"),
@@ -75,7 +88,15 @@ class SongActions(
 
 private data class Group(val key: String, val title: String, val subtitle: String, val art: Song?)
 
-private val TABS = listOf("Songs", "Albums", "Artists", "Folders", "Playlists", "Top")
+private data class NavItem(val label: String, val icon: ImageVector)
+
+private val NAV = listOf(
+    NavItem("Songs", Icons.Filled.MusicNote),
+    NavItem("Albums", Icons.Filled.Album),
+    NavItem("Artists", Icons.Filled.Person),
+    NavItem("Folders", Icons.Filled.Folder),
+    NavItem("Playlists", Icons.AutoMirrored.Filled.QueueMusic),
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,6 +105,8 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
     val player = ctx.app.player
     val tracker = ctx.app.tracker
     val queueStore = ctx.app.queueStore
+    val themeStore = ctx.app.themeStore
+    val glass = LocalGlass.current
 
     val songs by vm.songs.collectAsState()
     val loading by vm.loading.collectAsState()
@@ -128,42 +151,71 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
         )
     }
 
+    BackHandler(enabled = stack.isNotEmpty()) { stack = stack.dropLast(1) }
     BackHandler(enabled = showPlayer) { showPlayer = false }
-    BackHandler(enabled = !showPlayer && stack.isNotEmpty()) { stack = stack.dropLast(1) }
+    BackHandler(enabled = showSettings) { showSettings = false }
 
     Box(Modifier.fillMaxSize()) {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text("MusivaR") },
-                    actions = { IconButton(onClick = { showSettings = true }) { Icon(Icons.Filled.Settings, "Settings") } },
-                )
-            },
-            bottomBar = { MiniPlayer(ui) { showPlayer = true } },
-        ) { padding ->
-            Column(Modifier.padding(padding).fillMaxSize()) {
-                when {
-                    !hasPermission -> Column(
-                        Modifier.fillMaxSize().padding(24.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text("Allow access to your music files to build your library.")
-                        Button(onClick = onRequestPermission, Modifier.padding(top = 16.dp)) { Text("Grant access") }
-                    }
-
-                    stack.isNotEmpty() -> DetailScreen(
-                        detail = stack.last(), songs = songs, stats = stats, vm = vm, actions = actions,
-                        onBack = { stack = stack.dropLast(1) }, playList = playList, player = player,
+        AppBackground {
+            Scaffold(
+                containerColor = Color.Transparent,
+                topBar = {
+                    TopAppBar(
+                        title = { Text("MusivaR") },
+                        actions = { IconButton(onClick = { showSettings = true }) { Icon(Icons.Filled.Settings, "Settings") } },
+                        colors = if (glass.enabled) {
+                            TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent)
+                        } else {
+                            TopAppBarDefaults.topAppBarColors()
+                        },
+                        modifier = Modifier.glassPanel(RectangleShape),
                     )
-
-                    else -> {
-                        ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
-                            TABS.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
+                },
+                bottomBar = {
+                    Column {
+                        MiniPlayer(ui) { showPlayer = true }
+                        NavigationBar(
+                            containerColor = if (glass.enabled) Color.Transparent else NavigationBarDefaults.containerColor,
+                            modifier = Modifier.glassPanel(RectangleShape),
+                        ) {
+                            NAV.forEachIndexed { i, item ->
+                                NavigationBarItem(
+                                    selected = tab == i,
+                                    onClick = { tab = i; stack = emptyList() },
+                                    icon = { Icon(item.icon, item.label) },
+                                    label = { Text(item.label) },
+                                )
+                            }
                         }
-                        if (loading && songs.isEmpty()) {
+                    }
+                },
+            ) { padding ->
+                Box(
+                    Modifier
+                        .padding(padding)
+                        .fillMaxSize()
+                        .padding(horizontal = if (glass.enabled) 8.dp else 0.dp, vertical = if (glass.enabled) 6.dp else 0.dp)
+                        .glassPanel(),
+                ) {
+                    when {
+                        !hasPermission -> Column(
+                            Modifier.fillMaxSize().padding(24.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text("Allow access to your music files to build your library.")
+                            Button(onClick = onRequestPermission, Modifier.padding(top = 16.dp)) { Text("Grant access") }
+                        }
+
+                        stack.isNotEmpty() -> DetailScreen(
+                            detail = stack.last(), songs = songs, stats = stats, vm = vm, actions = actions,
+                            onBack = { stack = stack.dropLast(1) }, playList = playList, player = player,
+                        )
+
+                        loading && songs.isEmpty() ->
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                        } else when (tab) {
+
+                        else -> when (tab) {
                             0 -> SongsTab(songs, stats, actions, playList)
                             1 -> GroupList(
                                 remember(songs) {
@@ -188,8 +240,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                                 },
                             ) { g -> stack = stack + Detail(Kind.Folder, g.key, g.title) }
 
-                            4 -> PlaylistsTab(playlists, vm) { p -> stack = stack + Detail(Kind.Playlist, p.id.toString(), p.name) }
-                            5 -> TopTab(songs, stats, actions, playList)
+                            else -> PlaylistsTab(playlists, vm) { p -> stack = stack + Detail(Kind.Playlist, p.id.toString(), p.name) }
                         }
                     }
                 }
@@ -197,6 +248,17 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
         }
 
         if (showPlayer) NowPlaying(ui, tracker) { showPlayer = false }
+
+        if (showSettings) {
+            SettingsScreen(
+                store = themeStore,
+                songCount = songs.size,
+                onRescan = { vm.refresh() },
+                onExport = { exportLauncher.launch("musivar-backup.json") },
+                onImport = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+                onBack = { showSettings = false },
+            )
+        }
     }
 
     pickFor?.let { song ->
@@ -205,22 +267,6 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
             onPick = { vm.addToPlaylist(it.id, song); pickFor = null },
             onCreate = { name -> vm.createPlaylist(name, song); pickFor = null },
             onDismiss = { pickFor = null },
-        )
-    }
-
-    if (showSettings) {
-        AlertDialog(
-            onDismissRequest = { showSettings = false },
-            title = { Text("Library and backup") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${songs.size} songs. Play counts and saved rates live in this app's own database; export a backup now and then so they survive a reinstall.")
-                    OutlinedButton(onClick = { vm.refresh(); showSettings = false }, Modifier.fillMaxWidth()) { Text("Rescan library") }
-                    OutlinedButton(onClick = { exportLauncher.launch("varispeed-backup.json"); showSettings = false }, Modifier.fillMaxWidth()) { Text("Export backup") }
-                    OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "*/*")); showSettings = false }, Modifier.fillMaxWidth()) { Text("Import backup") }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showSettings = false }) { Text("Close") } },
         )
     }
 }
@@ -251,6 +297,12 @@ private fun SongsTab(
             SortMode.LastPlayed -> filtered.sortedByDescending { stats[it.path]?.lastPlayed ?: 0L }
         }
     }
+    val indexKey: ((Song) -> String)? = when (sort) {
+        SortMode.Title -> Song::title
+        SortMode.Artist -> Song::artist
+        SortMode.Album -> Song::album
+        else -> null
+    }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -267,39 +319,32 @@ private fun SongsTab(
                 }
             }
         }
-        SongList(shown, stats, actions, Modifier.weight(1f), onPlay = { playList(shown, it) })
-    }
-}
-
-@Composable
-private fun TopTab(
-    songs: List<Song>,
-    stats: Map<String, StatsEntity>,
-    actions: SongActions,
-    playList: (List<Song>, Int) -> Unit,
-) {
-    val top = remember(songs, stats) {
-        songs.filter { (stats[it.path]?.playCount ?: 0) > 0 }.sortedByDescending { stats[it.path]?.playCount ?: 0 }.take(200)
-    }
-    if (top.isEmpty()) {
-        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            Text("Nothing played yet. A play counts after 30 seconds, or half the song if it's shorter.")
-        }
-    } else {
-        SongList(top, stats, actions, Modifier.fillMaxSize(), onPlay = { playList(top, it) })
+        SongList(shown, stats, actions, Modifier.weight(1f), indexKey = indexKey, onPlay = { playList(shown, it) })
     }
 }
 
 @Composable
 private fun GroupList(groups: List<Group>, onClick: (Group) -> Unit) {
-    LazyColumn(Modifier.fillMaxSize()) {
-        items(groups, key = { it.key }) { g ->
-            ListItem(
-                headlineContent = { Text(g.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                supportingContent = { Text(g.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingContent = { g.art?.let { ArtImage("alb${it.albumId}", it.uri, it.folder, 48.dp) } },
-                modifier = Modifier.clickable { onClick(g) },
-            )
+    val state = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val firstIndex = remember(groups) { buildLetterIndex(groups.map { it.title }) }
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.fillMaxSize(), state = state,
+            contentPadding = PaddingValues(end = if (groups.size > 40) 22.dp else 0.dp),
+        ) {
+            items(groups, key = { it.key }) { g ->
+                ListItem(
+                    headlineContent = { Text(g.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    supportingContent = { Text(g.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingContent = { g.art?.let { ArtImage("alb${it.albumId}", it.uri, it.folder, 48.dp) } },
+                    colors = rowColors(),
+                    modifier = Modifier.clickable { onClick(g) },
+                )
+            }
+        }
+        if (groups.size > 40) {
+            AlphaIndex(firstIndex, Modifier.fillMaxSize()) { idx -> scope.launch { state.scrollToItem(idx) } }
         }
     }
 }
@@ -315,6 +360,7 @@ private fun PlaylistsTab(playlists: List<PlaylistEntity>, vm: LibraryViewModel, 
                 ListItem(
                     headlineContent = { Text(p.name) },
                     trailingContent = { IconButton(onClick = { deleting = p }) { Icon(Icons.Filled.Delete, "Delete playlist") } },
+                    colors = rowColors(),
                     modifier = Modifier.clickable { onOpen(p) },
                 )
             }
@@ -381,44 +427,64 @@ private fun DetailScreen(
     }
 }
 
+/**
+ * [indexKey] enables the A–Z strip: pass the field the list is sorted by (the list must already be sorted by it).
+ */
 @Composable
 fun SongList(
     songs: List<Song>,
     stats: Map<String, StatsEntity>,
     actions: SongActions,
     modifier: Modifier = Modifier,
+    indexKey: ((Song) -> String)? = null,
     onPlay: (Int) -> Unit,
     onRemove: ((Int) -> Unit)? = null,
 ) {
-    LazyColumn(modifier) {
-        itemsIndexed(songs, key = { i, s -> if (onRemove != null) "p$i" else "s${s.id}" }) { i, s ->
-            val st = stats[s.path]
-            var menu by remember { mutableStateOf(false) }
-            ListItem(
-                headlineContent = { Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                supportingContent = { Text("${s.artist} · ${s.album}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingContent = { ArtImage("alb${s.albumId}", s.uri, s.folder, 48.dp) },
-                trailingContent = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(horizontalAlignment = Alignment.End) {
-                            if (st != null && st.playCount > 0) Text("${st.playCount}×", style = MaterialTheme.typography.labelSmall)
-                            st?.rate?.let { Text("%+.2f st".format(rateToSemitones(it)), style = MaterialTheme.typography.labelSmall) }
-                        }
-                        Box {
-                            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                DropdownMenuItem(text = { Text("Play next") }, onClick = { menu = false; actions.playNext(s) })
-                                DropdownMenuItem(text = { Text("Add to queue") }, onClick = { menu = false; actions.enqueue(s) })
-                                DropdownMenuItem(text = { Text("Add to playlist…") }, onClick = { menu = false; actions.addToPlaylist(s) })
-                                if (onRemove != null) {
-                                    DropdownMenuItem(text = { Text("Remove from playlist") }, onClick = { menu = false; onRemove(i) })
+    val state = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val showIndex = indexKey != null && songs.size > 40
+    val firstIndex = remember(songs, indexKey) {
+        if (indexKey == null) emptyMap() else buildLetterIndex(songs.map(indexKey))
+    }
+
+    Box(modifier) {
+        LazyColumn(
+            Modifier.fillMaxSize(), state = state,
+            contentPadding = PaddingValues(end = if (showIndex) 22.dp else 0.dp),
+        ) {
+            itemsIndexed(songs, key = { i, s -> if (onRemove != null) "p$i" else "s${s.id}" }) { i, s ->
+                val st = stats[s.path]
+                var menu by remember { mutableStateOf(false) }
+                ListItem(
+                    headlineContent = { Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    supportingContent = { Text("${s.artist} · ${s.album}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingContent = { ArtImage("alb${s.albumId}", s.uri, s.folder, 48.dp) },
+                    trailingContent = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(horizontalAlignment = Alignment.End) {
+                                if (st != null && st.playCount > 0) Text("${st.playCount}×", style = MaterialTheme.typography.labelSmall)
+                                st?.rate?.let { Text("%+.2f st".format(rateToSemitones(it)), style = MaterialTheme.typography.labelSmall) }
+                            }
+                            Box {
+                                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
+                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                    DropdownMenuItem(text = { Text("Play next") }, onClick = { menu = false; actions.playNext(s) })
+                                    DropdownMenuItem(text = { Text("Add to queue") }, onClick = { menu = false; actions.enqueue(s) })
+                                    DropdownMenuItem(text = { Text("Add to playlist…") }, onClick = { menu = false; actions.addToPlaylist(s) })
+                                    if (onRemove != null) {
+                                        DropdownMenuItem(text = { Text("Remove from playlist") }, onClick = { menu = false; onRemove(i) })
+                                    }
                                 }
                             }
                         }
-                    }
-                },
-                modifier = Modifier.clickable { onPlay(i) },
-            )
+                    },
+                    colors = rowColors(),
+                    modifier = Modifier.clickable { onPlay(i) },
+                )
+            }
+        }
+        if (showIndex) {
+            AlphaIndex(firstIndex, Modifier.fillMaxSize()) { idx -> scope.launch { state.scrollToItem(idx) } }
         }
     }
 }
@@ -442,7 +508,7 @@ private fun PlaylistPickerDialog(
             LazyColumn {
                 item { TextButton(onClick = { creating = true }) { Text("+ New playlist") } }
                 items(playlists, key = { it.id }) { p ->
-                    ListItem(headlineContent = { Text(p.name) }, modifier = Modifier.clickable { onPick(p) })
+                    ListItem(headlineContent = { Text(p.name) }, colors = rowColors(), modifier = Modifier.clickable { onPick(p) })
                 }
             }
         },

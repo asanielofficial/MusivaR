@@ -12,9 +12,11 @@ Range is -12 to +12 semitones (0.5x to 2x). It replaces ExoPlayer's Sonic-based 
 
 ## Features
 
-- Library from MediaStore: Songs (search + 6 sorts), Albums, Artists, Folders, Playlists, Top played
+- Library from MediaStore with a bottom tab bar: Songs (search + 6 sorts, incl. Most played), Albums, Artists, Folders, Playlists
+- A–Z fast-scroll strip on long song, album and artist lists
 - Queue view, play next, add to queue, shuffle, repeat, background playback, notification / lock screen / Bluetooth controls
-- Varispeed: slider in semitones, +/-10 cent and +/-1 semitone buttons, optional snap to whole semitones
+- Compact player with no scrolling; varispeed is a dropdown under the transport controls: slider in semitones, -1 st / -10 c / 0 / +10 c / +1 st buttons, optional snap
+- Themes (Settings gear): Material You, Classic, or Aero glass (translucent panels over a gradient backdrop); light/dark/system, accent color picker with hex, glass opacity, backdrop presets
 - Rate is remembered per song (or one global setting if you turn on "keep across songs")
 - Play counts + last played, stored by file path. A play counts after min(30 s, half the song)
 - Playlists
