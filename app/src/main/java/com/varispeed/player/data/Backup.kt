@@ -1,0 +1,85 @@
+package com.varispeed.player.data
+
+import android.content.ContentResolver
+import android.net.Uri
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * JSON export/import of play counts, saved rates and playlists, so listening data survives
+ * reinstalls and phone changes.
+ */
+object Backup {
+
+    suspend fun export(resolver: ContentResolver, uri: Uri, db: AppDatabase) {
+        val root = JSONObject()
+        root.put("version", 1)
+
+        val stats = JSONArray()
+        for (s in db.statsDao().all()) {
+            stats.put(
+                JSONObject()
+                    .put("path", s.path)
+                    .put("playCount", s.playCount)
+                    .put("lastPlayed", s.lastPlayed)
+                    .put("rate", s.rate ?: JSONObject.NULL)
+            )
+        }
+        root.put("stats", stats)
+
+        val playlists = JSONArray()
+        for (p in db.playlistDao().allPlaylists()) {
+            val paths = JSONArray()
+            db.playlistDao().items(p.id).forEach { paths.put(it.path) }
+            playlists.put(JSONObject().put("name", p.name).put("paths", paths))
+        }
+        root.put("playlists", playlists)
+
+        resolver.openOutputStream(uri, "wt")?.use { it.write(root.toString(1).toByteArray()) }
+            ?: error("Could not open the destination file")
+    }
+
+    /** Merges a backup into the database. Counts take the higher value, existing playlists are left alone. */
+    suspend fun import(resolver: ContentResolver, uri: Uri, db: AppDatabase): Pair<Int, Int> {
+        val text = resolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
+            ?: error("Could not open the backup file")
+        val root = JSONObject(text)
+
+        var statCount = 0
+        val stats = root.optJSONArray("stats") ?: JSONArray()
+        for (i in 0 until stats.length()) {
+            val o = stats.getJSONObject(i)
+            val path = o.getString("path")
+            val incoming = StatsEntity(
+                path = path,
+                playCount = o.optInt("playCount", 0),
+                lastPlayed = o.optLong("lastPlayed", 0L),
+                rate = if (o.isNull("rate")) null else o.getDouble("rate"),
+            )
+            val existing = db.statsDao().get(path)
+            val merged = if (existing == null) incoming else StatsEntity(
+                path = path,
+                playCount = maxOf(existing.playCount, incoming.playCount),
+                lastPlayed = maxOf(existing.lastPlayed, incoming.lastPlayed),
+                rate = incoming.rate ?: existing.rate,
+            )
+            db.statsDao().upsert(merged)
+            statCount++
+        }
+
+        var playlistCount = 0
+        val existingNames = db.playlistDao().allPlaylists().map { it.name.lowercase() }.toMutableSet()
+        val playlists = root.optJSONArray("playlists") ?: JSONArray()
+        for (i in 0 until playlists.length()) {
+            val o = playlists.getJSONObject(i)
+            val name = o.getString("name")
+            if (name.lowercase() in existingNames) continue
+            val id = db.playlistDao().insertPlaylist(PlaylistEntity(name = name))
+            val paths = o.getJSONArray("paths")
+            for (j in 0 until paths.length()) db.playlistDao().addPath(id, paths.getString(j))
+            existingNames.add(name.lowercase())
+            playlistCount++
+        }
+        return statCount to playlistCount
+    }
+}
