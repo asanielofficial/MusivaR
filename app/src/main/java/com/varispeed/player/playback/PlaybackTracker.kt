@@ -45,7 +45,7 @@ class PlaybackTracker(
         }
     }
 
-    fun setKeepRate(value: Boolean) {
+    fun updateKeepRate(value: Boolean) {
         keepRate = value
         prefs.edit().putBoolean(KEY_KEEP_RATE, value).apply()
     }
