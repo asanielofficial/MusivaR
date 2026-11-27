@@ -6,6 +6,18 @@ import android.provider.MediaStore
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 
+private val ACCENTS = Regex("\\p{M}+")
+
+/** Lowercase and strip accents so "Beyoncé" matches "beyonce". */
+fun normalizeForSearch(s: String): String =
+    ACCENTS.replace(java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD), "").lowercase()
+
+/** Splits a query into normalized words; an item matches when it contains every word. */
+fun queryTokens(q: String): List<String> =
+    normalizeForSearch(q).split(' ', '\t').filter { it.isNotEmpty() }
+
+fun matchesAll(key: String, tokens: List<String>): Boolean = tokens.all { key.contains(it) }
+
 data class Song(
     val id: Long,
     /** Absolute file path. Used as the stable key for stats and playlists (MediaStore ids can change on rescans). */
@@ -19,6 +31,9 @@ data class Song(
     val trackNo: Int,
     val dateAdded: Long,
 ) {
+    /** Lowercased, accent-free "title artist album" used by search. */
+    val searchKey: String = normalizeForSearch("$title $artist $album")
+
     val uri: Uri
         get() = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
 

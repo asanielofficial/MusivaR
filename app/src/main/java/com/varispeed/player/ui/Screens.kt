@@ -10,6 +10,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.runtime.key
+import androidx.compose.ui.platform.LocalDensity
+import com.varispeed.player.data.matchesAll
+import com.varispeed.player.data.normalizeForSearch
+import com.varispeed.player.data.queryTokens
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -84,7 +92,9 @@ class SongActions(
     val addToPlaylist: (Song) -> Unit,
 )
 
-private data class Group(val key: String, val title: String, val subtitle: String, val art: Song?)
+private data class Group(val key: String, val title: String, val subtitle: String, val art: Song?) {
+    val searchKey: String = normalizeForSearch("$title $subtitle")
+}
 
 private data class NavItem(val label: String, val icon: ImageVector)
 
@@ -120,6 +130,13 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
     var showPlayer by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var pickFor by remember { mutableStateOf<Song?>(null) }
+    // One search box per tab; each keeps its text when you switch tabs.
+    var albumQuery by rememberSaveable { mutableStateOf("") }
+    var artistQuery by rememberSaveable { mutableStateOf("") }
+    var folderQuery by rememberSaveable { mutableStateOf("") }
+    var playlistQuery by rememberSaveable { mutableStateOf("") }
+    // With the keyboard open, hide the player/tab bar so the list gets the room and nothing floats over the keys.
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     val toast: (String) -> Unit = { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show() }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -173,8 +190,9 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                         modifier = Modifier.titleBar(),
                     )
                 },
+                contentWindowInsets = if (imeVisible) WindowInsets.ime else ScaffoldDefaults.contentWindowInsets,
                 bottomBar = {
-                    Column {
+                    if (!imeVisible) Column {
                         MiniPlayer(ui) { showPlayer = true }
                         NavigationBar(
                             containerColor = if (luna.enabled) Color.Transparent else NavigationBarDefaults.containerColor,
@@ -211,10 +229,12 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                             AppButton(onClick = onRequestPermission, Modifier.padding(top = 16.dp), tonal = true) { Text("Grant access") }
                         }
 
-                        stack.isNotEmpty() -> DetailScreen(
-                            detail = stack.last(), songs = songs, stats = stats, vm = vm, actions = actions,
-                            onBack = { stack = stack.dropLast(1) }, playList = playList, player = player,
-                        )
+                        stack.isNotEmpty() -> key(stack.size, stack.last()) {
+                            DetailScreen(
+                                detail = stack.last(), songs = songs, stats = stats, vm = vm, actions = actions,
+                                onBack = { stack = stack.dropLast(1) }, playList = playList, player = player,
+                            )
+                        }
 
                         loading && songs.isEmpty() ->
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -227,6 +247,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                                         Group(id.toString(), l.first().album, "${l.first().artist} · ${l.size} songs", l.first())
                                     }.sortedBy { it.title.lowercase() }
                                 },
+                                query = albumQuery, onQuery = { albumQuery = it }, noun = "albums",
                             ) { g -> stack = stack + Detail(Kind.Album, g.key, g.title) }
 
                             2 -> GroupList(
@@ -234,6 +255,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                                     songs.groupBy { it.artist }.map { (a, l) -> Group(a, a, "${l.size} songs", l.first()) }
                                         .sortedBy { it.title.lowercase() }
                                 },
+                                query = artistQuery, onQuery = { artistQuery = it }, noun = "artists",
                             ) { g -> stack = stack + Detail(Kind.Artist, g.key, g.title) }
 
                             3 -> GroupList(
@@ -242,9 +264,10 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                                         Group(f, f.substringAfterLast('/'), "$f · ${l.size} songs", l.first())
                                     }.sortedBy { it.title.lowercase() }
                                 },
+                                query = folderQuery, onQuery = { folderQuery = it }, noun = "folders",
                             ) { g -> stack = stack + Detail(Kind.Folder, g.key, g.title) }
 
-                            else -> PlaylistsTab(playlists, vm) { p -> stack = stack + Detail(Kind.Playlist, p.id.toString(), p.name) }
+                            else -> PlaylistsTab(playlists, vm, playlistQuery, { playlistQuery = it }) { p -> stack = stack + Detail(Kind.Playlist, p.id.toString(), p.name) }
                         }
                     }
                 }
@@ -288,10 +311,8 @@ private fun SongsTab(
     var sortMenu by remember { mutableStateOf(false) }
 
     val shown = remember(songs, query, sort, stats) {
-        val q = query.trim().lowercase()
-        val filtered = if (q.isEmpty()) songs else songs.filter {
-            it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) || it.album.lowercase().contains(q)
-        }
+        val tokens = queryTokens(query)
+        val filtered = if (tokens.isEmpty()) songs else songs.filter { matchesAll(it.searchKey, tokens) }
         when (sort) {
             SortMode.Title -> filtered.sortedBy { it.title.lowercase() }
             SortMode.Artist -> filtered.sortedWith(compareBy({ it.artist.lowercase() }, { it.album.lowercase() }, { it.trackNo }))
@@ -310,10 +331,7 @@ private fun SongsTab(
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = query, onValueChange = { query = it }, singleLine = true,
-                placeholder = { Text("Search ${songs.size} songs") }, modifier = Modifier.weight(1f),
-            )
+            SearchField(query, { query = it }, "Search ${songs.size} songs", Modifier.weight(1f))
             Box {
                 AppButton(onClick = { sortMenu = true }, Modifier.padding(start = 8.dp)) { Text(sort.label) }
                 DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
@@ -323,16 +341,33 @@ private fun SongsTab(
                 }
             }
         }
-        SongList(shown, stats, actions, Modifier.weight(1f), indexKey = indexKey, onPlay = { playList(shown, it) })
+        SongList(
+            shown, stats, actions, Modifier.weight(1f), indexKey = indexKey,
+            resetKey = query to sort, onPlay = { playList(shown, it) },
+        )
     }
 }
 
 @Composable
-private fun GroupList(groups: List<Group>, onClick: (Group) -> Unit) {
+private fun GroupList(
+    all: List<Group>,
+    query: String,
+    onQuery: (String) -> Unit,
+    noun: String,
+    onClick: (Group) -> Unit,
+) {
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val groups = remember(all, query) {
+        val tokens = queryTokens(query)
+        if (tokens.isEmpty()) all else all.filter { matchesAll(it.searchKey, tokens) }
+    }
     val firstIndex = remember(groups) { buildLetterIndex(groups.map { it.title }) }
-    Box(Modifier.fillMaxSize()) {
+    LaunchedEffect(query) { state.scrollToItem(0) }
+    Column(Modifier.fillMaxSize()) {
+        SearchField(query, onQuery, "Search ${all.size} $noun", Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
+        if (groups.isEmpty()) NoMatches()
+        Box(Modifier.weight(1f)) {
         LazyColumn(
             Modifier.fillMaxSize(), state = state,
             contentPadding = PaddingValues(end = if (groups.size > 40) 22.dp else 0.dp),
@@ -350,15 +385,31 @@ private fun GroupList(groups: List<Group>, onClick: (Group) -> Unit) {
         if (groups.size > 40) {
             AlphaIndex(firstIndex, Modifier.fillMaxSize()) { idx -> scope.launch { state.scrollToItem(idx) } }
         }
+        }
     }
 }
 
 @Composable
-private fun PlaylistsTab(playlists: List<PlaylistEntity>, vm: LibraryViewModel, onOpen: (PlaylistEntity) -> Unit) {
+private fun PlaylistsTab(
+    all: List<PlaylistEntity>,
+    vm: LibraryViewModel,
+    query: String,
+    onQuery: (String) -> Unit,
+    onOpen: (PlaylistEntity) -> Unit,
+) {
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<PlaylistEntity?>(null) }
+    val playlists = remember(all, query) {
+        val tokens = queryTokens(query)
+        if (tokens.isEmpty()) all else all.filter { matchesAll(normalizeForSearch(it.name), tokens) }
+    }
     Column(Modifier.fillMaxSize()) {
-        AppButton(onClick = { creating = true }, Modifier.padding(8.dp)) { Text("+ New playlist") }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            SearchField(query, onQuery, "Search ${all.size} playlists", Modifier.weight(1f))
+            AppButton(onClick = { creating = true }, Modifier.padding(start = 8.dp)) { Text("+ New") }
+        }
+        if (all.isEmpty()) Text("No playlists yet. Tap + New, or use a song's menu → Add to playlist.", Modifier.padding(16.dp))
+        else if (playlists.isEmpty()) NoMatches()
         LazyColumn(Modifier.weight(1f)) {
             items(playlists, key = { it.id }) { p ->
                 ListItem(
@@ -393,8 +444,8 @@ private fun DetailScreen(
     playList: (List<Song>, Int) -> Unit,
     player: Player,
 ) {
-    var removeAction: ((Int) -> Unit)? = null
-    val list: List<Song> = when (detail.kind) {
+    var removeFromBase: ((Int) -> Unit)? = null
+    val base: List<Song> = when (detail.kind) {
         Kind.Album -> remember(songs, detail) {
             songs.filter { it.albumId.toString() == detail.key }.sortedWith(compareBy({ it.trackNo }, { it.title.lowercase() }))
         }
@@ -407,17 +458,29 @@ private fun DetailScreen(
         Kind.Playlist -> {
             val entries by remember(detail) { vm.playlistEntries(detail.key.toLong()) }.collectAsState(emptyList())
             val present = entries.filter { it.song != null }
-            removeAction = { i -> vm.removeFromPlaylist(present[i].itemId) }
+            removeFromBase = { i -> vm.removeFromPlaylist(present[i].itemId) }
             present.map { it.song!! }
         }
     }
+
+    var query by rememberSaveable { mutableStateOf("") }
+    // Indices into [base] that match; kept so "remove from playlist" still hits the right entry while filtered.
+    val shownIdx = remember(base, query) {
+        val tokens = queryTokens(query)
+        if (tokens.isEmpty()) base.indices.toList() else base.indices.filter { matchesAll(base[it].searchKey, tokens) }
+    }
+    val list = remember(base, shownIdx) { shownIdx.map { base[it] } }
+    val removeAction: ((Int) -> Unit)? = removeFromBase?.let { r -> { i: Int -> r(shownIdx[i]) } }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Column(Modifier.weight(1f)) {
                 Text(detail.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${list.size} songs", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    if (query.isBlank()) "${base.size} songs" else "${list.size} of ${base.size} songs",
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
             AppButton(onClick = { player.shuffleModeEnabled = false; playList(list, 0) }, Modifier.padding(end = 6.dp)) { Text("Play") }
             AppButton(onClick = {
@@ -427,7 +490,11 @@ private fun DetailScreen(
                 }
             }, Modifier.padding(end = 6.dp)) { Text("Shuffle") }
         }
-        SongList(list, stats, actions, Modifier.weight(1f), onPlay = { i -> playList(list, i) }, onRemove = removeAction)
+        if (base.size > 8 || query.isNotEmpty()) {
+            SearchField(query, { query = it }, "Search in ${detail.title}", Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp))
+        }
+        if (list.isEmpty() && query.isNotEmpty()) NoMatches()
+        SongList(list, stats, actions, Modifier.weight(1f), resetKey = query, onPlay = { i -> playList(list, i) }, onRemove = removeAction)
     }
 }
 
@@ -441,10 +508,13 @@ fun SongList(
     actions: SongActions,
     modifier: Modifier = Modifier,
     indexKey: ((Song) -> String)? = null,
+    /** When this value changes (new search text, new sort) the list jumps back to the top. */
+    resetKey: Any? = null,
     onPlay: (Int) -> Unit,
     onRemove: ((Int) -> Unit)? = null,
 ) {
     val state = rememberLazyListState()
+    LaunchedEffect(resetKey) { state.scrollToItem(0) }
     val scope = rememberCoroutineScope()
     val showIndex = indexKey != null && songs.size > 40
     val firstIndex = remember(songs, indexKey) {

@@ -101,6 +101,7 @@ fun MiniPlayer(ui: PlayerUi, onClick: () -> Unit) {
 @Composable
 fun NowPlaying(ui: PlayerUi, tracker: PlaybackTracker, onClose: () -> Unit) {
     var showQueue by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = showQueue) { showQueue = false }
     val player = ui.player
     val luna = LocalLuna.current
 
