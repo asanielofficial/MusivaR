@@ -204,9 +204,9 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                 contentWindowInsets = if (imeVisible) WindowInsets.ime else ScaffoldDefaults.contentWindowInsets,
                 bottomBar = {
                     if (!imeVisible) Column {
-                        MiniPlayer(ui) { showPlayer = true }
+                        if (settings.showMiniPlayer) MiniPlayer(ui) { showPlayer = true }
                         if (luna.enabled) {
-                            LunaTabBar(NAV.map { it.label }, NAV.map { it.icon }, tab) { i -> tab = i; stack = emptyList() }
+                            LunaTabBar(NAV.map { it.label }, NAV.map { it.icon }, tab, themeStore.theme.tabLabels) { i -> tab = i; stack = emptyList() }
                         } else {
                             NavigationBar {
                                 NAV.forEachIndexed { i, item ->
@@ -214,7 +214,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                                         selected = tab == i,
                                         onClick = { tab = i; stack = emptyList() },
                                         icon = { Icon(item.icon, item.label) },
-                                        label = { Text(item.label) },
+                                        label = if (themeStore.theme.tabLabels) ({ Text(item.label) }) else null,
                                     )
                                 }
                             }
@@ -385,6 +385,7 @@ private fun GroupList(
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val showArt = LocalContext.current.app.settings.showArt
+    val settingsArt = LocalContext.current.app.settings.artSize
     val groups = remember(all, query) {
         val tokens = queryTokens(query)
         if (tokens.isEmpty()) all else all.filter { matchesAll(it.searchKey, tokens) }
@@ -403,7 +404,7 @@ private fun GroupList(
                 ListItem(
                     headlineContent = { Text(g.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = { Text(g.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    leadingContent = if (showArt) ({ g.art?.let { ArtImage("alb${it.albumId}", it.uri, it.folder, 48.dp) } }) else null,
+                    leadingContent = if (showArt) ({ g.art?.let { ArtImage("alb${it.albumId}", it.uri, it.folder, settingsArt.dp) } }) else null,
                     colors = rowColors(),
                     modifier = Modifier.clickable { onClick(g) },
                 )
@@ -563,7 +564,7 @@ fun SongList(
                 ListItem(
                     headlineContent = { Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = { Text("${s.artist} · ${s.album}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    leadingContent = if (settings.showArt) ({ ArtImage("alb${s.albumId}", s.uri, s.folder, 48.dp) }) else null,
+                    leadingContent = if (settings.showArt) ({ ArtImage("alb${s.albumId}", s.uri, s.folder, settings.artSize.dp) }) else null,
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(horizontalAlignment = Alignment.End) {

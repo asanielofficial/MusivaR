@@ -33,6 +33,12 @@ class AppSettings(prefs: SharedPreferences) {
     /** The "12×" play count and saved-speed note on the right of song rows. */
     var showPlayCounts by PrefBool(prefs, "s_counts", true)
 
+    /** Cover thumbnail size in lists, in dp. */
+    var artSize by PrefInt(prefs, "s_art_size", 48)
+
+    /** The small now-playing strip above the tab bar. */
+    var showMiniPlayer by PrefBool(prefs, "s_mini", true)
+
     /** Which tab opens at launch (0 = Songs … 4 = Playlists). */
     var startTab by PrefInt(prefs, "s_start_tab", 0)
 

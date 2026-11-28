@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.fillMaxSize
@@ -119,6 +120,29 @@ private fun AppearanceTab(store: ThemeStore) {
         }
     }
 
+    if (t.style == ThemeStyle.Aero) {
+        Section("Luna look") {
+            Text("Panel and button color", style = MaterialTheme.typography.bodyMedium)
+            ChipRow(Tone.entries, t.tone, { it.label }) { store.update(t.copy(tone = it)) }
+            Text(
+                "Match palette tints the grays toward the title bar color, Match accent toward your accent. " +
+                    "Classic beige is the original XP look.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Text("Bevel", style = MaterialTheme.typography.bodyMedium)
+            ChipRow(listOf(0, 1, 2), t.bevel, { BEVELS[it] }) { store.update(t.copy(bevel = it)) }
+            Text("Corners", style = MaterialTheme.typography.bodyMedium)
+            ChipRow(listOf(0, 1, 2), t.rounding, { CORNERS[it] }) { store.update(t.copy(rounding = it)) }
+            ToggleRow("Glossy title and tab bars", t.gloss, { store.update(t.copy(gloss = it)) })
+        }
+    }
+
+    if (t.style == ThemeStyle.Classic) {
+        Section("Dark mode") {
+            ToggleRow("True black background", t.amoled, { store.update(t.copy(amoled = it)) }, "Saves power on OLED screens. Dark mode only.")
+        }
+    }
+
     if (t.style != ThemeStyle.MaterialYou) {
         Section("Accent color") {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -154,13 +178,27 @@ private fun AppearanceTab(store: ThemeStore) {
         }
     }
 
+    Section("Layout") {
+        ToggleRow("Labels on the tab bar", t.tabLabels, { store.update(t.copy(tabLabels = it)) }, "Off: icons only.")
+        ToggleRow("Mini player", settings.showMiniPlayer, { settings.showMiniPlayer = it }, "The now-playing strip above the tab bar.")
+        Text("Text size", style = MaterialTheme.typography.bodyMedium)
+        ChipRow(listOf(0.85f, 1f, 1.15f, 1.3f), t.textScale, { "${(it * 100f).roundToInt()}%" }) { store.update(t.copy(textScale = it)) }
+    }
+
     Section("Lists") {
         ToggleRow("Show album art", settings.showArt, { settings.showArt = it })
+        if (settings.showArt) {
+            Text("Art size", style = MaterialTheme.typography.bodyMedium)
+            ChipRow(listOf(36, 48, 64, 80), settings.artSize, { "$it" }) { settings.artSize = it }
+        }
         ToggleRow("Show play counts and saved speed", settings.showPlayCounts, { settings.showPlayCounts = it })
         Text("Opens on tab", style = MaterialTheme.typography.bodyMedium)
         ChipRow(listOf(0, 1, 2, 3, 4), settings.startTab, { START_TABS[it] }) { settings.startTab = it }
     }
 }
+
+private val BEVELS = listOf("Flat", "Subtle", "Full")
+private val CORNERS = listOf("Square", "Slight", "Round")
 
 private val START_TABS = listOf("Songs", "Albums", "Artists", "Folders", "Playlists")
 

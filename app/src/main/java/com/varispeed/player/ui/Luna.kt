@@ -101,6 +101,10 @@ private fun DrawScope.ring(inset: Float, t: Float, topLeft: Color, bottomRight: 
 /** Classic two-ring 3D edge, [px] pixels per ring. Raised: light top/left. Sunken: the reverse. */
 private fun DrawScope.drawBevel(l: Luna, raised: Boolean, rings: Int, px: Float) {
     val t = px.coerceAtLeast(1f)
+    if (l.rings <= 0) { // flat: one plain outline
+        ring(0f, t, l.edgeDark, l.edgeDark)
+        return
+    }
     val outerHi: Color
     val outerLo: Color
     val innerHi: Color
@@ -109,12 +113,12 @@ private fun DrawScope.drawBevel(l: Luna, raised: Boolean, rings: Int, px: Float)
         outerHi = l.edgeLight; outerLo = l.edgeDark
         innerHi = lerp(l.panel, l.edgeLight, 0.55f); innerLo = lerp(l.panel, l.edgeDark, 0.45f)
         ring(0f, t, outerHi, outerLo)
-        if (rings > 1) ring(t, t, innerHi, innerLo)
+        if (rings > 1 && l.rings > 1) ring(t, t, innerHi, innerLo)
     } else {
         outerHi = lerp(l.panel, l.edgeDark, 0.55f); outerLo = l.edgeLight
         innerHi = l.edgeDark; innerLo = lerp(l.panel, l.edgeLight, 0.5f)
         ring(0f, t, outerHi, outerLo)
-        if (rings > 1) ring(t, t, innerHi, innerLo)
+        if (rings > 1 && l.rings > 1) ring(t, t, innerHi, innerLo)
     }
 }
 
@@ -156,7 +160,7 @@ fun Modifier.titleBar(): Modifier {
     return this
         .background(Brush.verticalGradient(0f to l.title[0], 0.12f to l.title[1], 0.55f to l.title[2], 1f to l.title[3]))
         .drawBehind {
-            drawRect(
+            if (l.gloss) drawRect(
                 Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.03f)), endY = size.height * 0.5f),
                 size = Size(size.width, size.height * 0.5f),
             )
@@ -236,7 +240,7 @@ fun AppButton(
         else OutlinedButton(onClick, modifier, enabled, contentPadding = contentPadding, content = content)
         return
     }
-    val shape = RoundedCornerShape(4.dp)
+    val shape = RoundedCornerShape(l.radius)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val brush = if (pressed) Brush.verticalGradient(listOf(l.faceBottom, l.faceMid))
@@ -253,7 +257,7 @@ fun AppButton(
                 drawContent()
                 // Inner highlight / shade just inside the border; flips when pressed.
                 val px = kotlin.math.round(1.dp.toPx()).coerceAtLeast(1f)
-                val r = 4.dp.toPx()
+                val r = l.radius.toPx().coerceAtLeast(2.dp.toPx())
                 val hi = if (pressed) l.edgeDark.copy(alpha = 0.35f) else l.edgeLight.copy(alpha = 0.95f)
                 val lo = if (pressed) l.edgeLight.copy(alpha = 0.5f) else l.edgeDark.copy(alpha = 0.40f)
                 val ins = (if (tonal) 2.dp.toPx() else 1.dp.toPx())
@@ -424,7 +428,7 @@ fun TitleIconButton(onClick: () -> Unit, modifier: Modifier = Modifier, content:
 
 /** Bottom tab bar. XP taskbar look in Luna: tabs are raised buttons and the current one is pressed in. */
 @Composable
-fun LunaTabBar(labels: List<String>, icons: List<ImageVector>, selected: Int, onSelect: (Int) -> Unit) {
+fun LunaTabBar(labels: List<String>, icons: List<ImageVector>, selected: Int, showLabels: Boolean, onSelect: (Int) -> Unit) {
     val l = LocalLuna.current
     val accent = MaterialTheme.colorScheme.primary
     Row(
@@ -438,8 +442,8 @@ fun LunaTabBar(labels: List<String>, icons: List<ImageVector>, selected: Int, on
             Column(
                 Modifier
                     .weight(1f)
-                    .height(52.dp)
-                    .clip(RoundedCornerShape(3.dp))
+                    .height(if (showLabels) 52.dp else 40.dp)
+                    .clip(RoundedCornerShape(l.radius))
                     .background(face)
                     .bevelBorder(raised = !on)
                     .clickable(role = Role.Tab) { onSelect(i) },
@@ -447,7 +451,7 @@ fun LunaTabBar(labels: List<String>, icons: List<ImageVector>, selected: Int, on
                 verticalArrangement = Arrangement.Center,
             ) {
                 Icon(icons[i], label, Modifier.size(22.dp), tint = l.text)
-                Text(label, fontSize = 11.sp, maxLines = 1, color = l.text, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+                if (showLabels) Text(label, fontSize = 11.sp, maxLines = 1, color = l.text, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
             }
         }
     }
@@ -516,7 +520,7 @@ fun AppTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifi
                 Modifier
                     .padding(end = 2.dp)
                     .height(if (on) 38.dp else 32.dp)
-                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                    .clip(RoundedCornerShape(topStart = l.radius, topEnd = l.radius))
                     .background(if (on) l.panel else lerp(l.panel, l.edgeDark, 0.12f))
                     .bevelBorder(raised = true)
                     .clickable(role = Role.Tab) { onSelect(i) }
