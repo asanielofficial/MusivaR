@@ -16,6 +16,17 @@ fun normalizeForSearch(s: String): String =
 fun queryTokens(q: String): List<String> =
     normalizeForSearch(q).split(' ', '\t').filter { it.isNotEmpty() }
 
+private val SPACES = Regex("\\s+")
+
+/**
+ * Identity of a song for listening history: title + artist, ignoring case, accents and extra spaces.
+ * Two files with the same title and artist share one history; renaming or moving the file doesn't matter.
+ */
+fun statsKeyOf(title: String, artist: String): String =
+    normalizeForSearch(title).trim().replace(SPACES, " ") + "\u0001" + normalizeForSearch(artist).trim().replace(SPACES, " ")
+
+fun isStatsKey(k: String): Boolean = k.contains('\u0001')
+
 fun matchesAll(key: String, tokens: List<String>): Boolean = tokens.all { key.contains(it) }
 
 data class Song(
@@ -34,6 +45,9 @@ data class Song(
     /** Lowercased, accent-free "title artist album" used by search. */
     val searchKey: String = normalizeForSearch("$title $artist $album")
 
+    /** Key for play counts / saved speed. See [statsKeyOf]. */
+    val statsKey: String = statsKeyOf(title, artist)
+
     val uri: Uri
         get() = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
 
@@ -46,7 +60,10 @@ data class Song(
                     .setTitle(title)
                     .setArtist(artist)
                     .setAlbumTitle(album)
+                    .setExtras(android.os.Bundle().apply { putString(EXTRA_STATS_KEY, statsKey) })
                     .build()
             )
             .build()
 }
+
+const val EXTRA_STATS_KEY = "statsKey"

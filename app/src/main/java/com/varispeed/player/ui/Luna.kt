@@ -6,6 +6,19 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -43,10 +56,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
@@ -61,12 +76,57 @@ import androidx.compose.ui.unit.dp
 
 // ---- Surfaces -------------------------------------------------------------------------------
 
-private fun DrawScope.bevel(topLeft: Color, bottomRight: Color, width: Float) {
-    val h = width / 2f
-    drawLine(topLeft, Offset(0f, h), Offset(size.width, h), width)
-    drawLine(topLeft, Offset(h, 0f), Offset(h, size.height), width)
-    drawLine(bottomRight, Offset(0f, size.height - h), Offset(size.width, size.height - h), width)
-    drawLine(bottomRight, Offset(size.width - h, 0f), Offset(size.width - h, size.height), width)
+/** One 45-degree mitered ring, [t] px thick, [inset] px in from the edge. Whole pixels only, so no faint stray lines. */
+private fun DrawScope.ring(inset: Float, t: Float, topLeft: Color, bottomRight: Color) {
+    val x0 = inset
+    val y0 = inset
+    val x1 = size.width - inset
+    val y1 = size.height - inset
+    if (x1 - x0 <= 2 * t || y1 - y0 <= 2 * t) return
+    fun poly(c: Color, vararg pts: Float) {
+        val path = Path().apply {
+            moveTo(pts[0], pts[1])
+            var i = 2
+            while (i < pts.size) { lineTo(pts[i], pts[i + 1]); i += 2 }
+            close()
+        }
+        drawPath(path, c)
+    }
+    poly(topLeft, x0, y0, x1, y0, x1 - t, y0 + t, x0 + t, y0 + t)
+    poly(topLeft, x0, y0, x0 + t, y0 + t, x0 + t, y1 - t, x0, y1)
+    poly(bottomRight, x0, y1, x0 + t, y1 - t, x1 - t, y1 - t, x1, y1)
+    poly(bottomRight, x1, y0, x1, y1, x1 - t, y1 - t, x1 - t, y0 + t)
+}
+
+/** Classic two-ring 3D edge, [px] pixels per ring. Raised: light top/left. Sunken: the reverse. */
+private fun DrawScope.drawBevel(l: Luna, raised: Boolean, rings: Int, px: Float) {
+    val t = px.coerceAtLeast(1f)
+    val outerHi: Color
+    val outerLo: Color
+    val innerHi: Color
+    val innerLo: Color
+    if (raised) {
+        outerHi = l.edgeLight; outerLo = l.edgeDark
+        innerHi = lerp(l.panel, l.edgeLight, 0.55f); innerLo = lerp(l.panel, l.edgeDark, 0.45f)
+        ring(0f, t, outerHi, outerLo)
+        if (rings > 1) ring(t, t, innerHi, innerLo)
+    } else {
+        outerHi = lerp(l.panel, l.edgeDark, 0.55f); outerLo = l.edgeLight
+        innerHi = l.edgeDark; innerLo = lerp(l.panel, l.edgeLight, 0.5f)
+        ring(0f, t, outerHi, outerLo)
+        if (rings > 1) ring(t, t, innerHi, innerLo)
+    }
+}
+
+/** Draws a 3D edge over the element (so children can't hide it). Each ring is one device pixel wide at 1dp or more. */
+@Composable
+fun Modifier.bevelBorder(raised: Boolean, rings: Int = 2): Modifier {
+    val l = LocalLuna.current
+    if (!l.enabled) return this
+    return this.drawWithContent {
+        drawContent()
+        drawBevel(l, raised, rings, kotlin.math.round(1.dp.toPx()))
+    }
 }
 
 /** Flat window-face panel with a raised 3D edge. No-op outside Luna. */
@@ -74,10 +134,7 @@ private fun DrawScope.bevel(topLeft: Color, bottomRight: Color, width: Float) {
 fun Modifier.raisedPanel(shape: Shape = RectangleShape): Modifier {
     val l = LocalLuna.current
     if (!l.enabled) return this
-    return this
-        .clip(shape)
-        .background(l.panel)
-        .drawBehind { bevel(l.edgeLight, l.edgeDark, 2.dp.toPx()) }
+    return this.clip(shape).background(l.panel).bevelBorder(raised = true)
 }
 
 /** White (or charcoal) list area with a sunken 3D edge. No-op outside Luna. */
@@ -85,22 +142,31 @@ fun Modifier.raisedPanel(shape: Shape = RectangleShape): Modifier {
 fun Modifier.sunkenPanel(shape: Shape = RectangleShape): Modifier {
     val l = LocalLuna.current
     if (!l.enabled) return this
-    return this
-        .clip(shape)
-        .background(l.list)
-        .drawBehind { bevel(l.edgeDark, l.edgeLight, 2.dp.toPx()) }
+    return this.clip(shape).background(l.list).bevelBorder(raised = false)
 }
 
-/** The blue XP title-bar gradient (also used for the bottom tab bar). No-op outside Luna. */
+/**
+ * The XP title bar: blue gradient, glossy upper half, a light line along the top and a dark line along the bottom.
+ * Also used for the bottom tab bar ("taskbar"). No-op outside Luna.
+ */
 @Composable
 fun Modifier.titleBar(): Modifier {
     val l = LocalLuna.current
     if (!l.enabled || l.title.size < 4) return this
-    return this.background(
-        Brush.verticalGradient(
-            0f to l.title[0], 0.12f to l.title[1], 0.55f to l.title[2], 1f to l.title[3],
-        )
-    )
+    return this
+        .background(Brush.verticalGradient(0f to l.title[0], 0.12f to l.title[1], 0.55f to l.title[2], 1f to l.title[3]))
+        .drawBehind {
+            drawRect(
+                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.03f)), endY = size.height * 0.5f),
+                size = Size(size.width, size.height * 0.5f),
+            )
+        }
+        .drawWithContent {
+            drawContent()
+            val px = kotlin.math.round(1.dp.toPx()).coerceAtLeast(1f)
+            drawRect(Color.White.copy(alpha = 0.55f), Offset.Zero, Size(size.width, px))
+            drawRect(Color.Black.copy(alpha = 0.40f), Offset(0f, size.height - px), Size(size.width, px))
+        }
 }
 
 /** Full-screen backdrop: desktop gradient in Luna, plain background otherwise. */
@@ -183,6 +249,21 @@ fun AppButton(
             .background(brush)
             .border(if (tonal) 2.dp else 1.dp, borderColor, shape)
             .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .drawWithContent {
+                drawContent()
+                // Inner highlight / shade just inside the border; flips when pressed.
+                val px = kotlin.math.round(1.dp.toPx()).coerceAtLeast(1f)
+                val r = 4.dp.toPx()
+                val hi = if (pressed) l.edgeDark.copy(alpha = 0.35f) else l.edgeLight.copy(alpha = 0.95f)
+                val lo = if (pressed) l.edgeLight.copy(alpha = 0.5f) else l.edgeDark.copy(alpha = 0.40f)
+                val ins = (if (tonal) 2.dp.toPx() else 1.dp.toPx())
+                val w = size.width
+                val h = size.height
+                drawRect(hi, Offset(ins + r, ins), Size(w - 2 * (ins + r), px))
+                drawRect(hi, Offset(ins, ins + r), Size(px, h - 2 * (ins + r)))
+                drawRect(lo, Offset(ins + r, h - ins - px), Size(w - 2 * (ins + r), px))
+                drawRect(lo, Offset(w - ins - px, ins + r), Size(px, h - 2 * (ins + r)))
+            }
             .padding(contentPadding),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -312,4 +393,138 @@ private fun LunaThumb() {
             .background(Brush.verticalGradient(listOf(l.faceTop, l.faceMid, l.faceBottom)))
             .border(1.dp, l.border, shape),
     )
+}
+
+
+// ---- More Luna controls -----------------------------------------------------------------------
+
+/** Icon button for use on a title bar: XP "caption button" (blue glass square with a white border) in Luna. */
+@Composable
+fun TitleIconButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val l = LocalLuna.current
+    if (!l.enabled) {
+        IconButton(onClick, modifier) { content() }
+        return
+    }
+    val shape = RoundedCornerShape(4.dp)
+    val border = if (l.titleText.luminance() > 0.5f) Color.White else l.titleText
+    Box(
+        modifier
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+            .size(34.dp)
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(lerp(l.title[1], Color.White, 0.35f), l.title[2], lerp(l.title[3], Color.Black, 0.1f))))
+            .border(1.5.dp, border, shape)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides l.titleText) { content() }
+    }
+}
+
+/** Bottom tab bar. XP taskbar look in Luna: tabs are raised buttons and the current one is pressed in. */
+@Composable
+fun LunaTabBar(labels: List<String>, icons: List<ImageVector>, selected: Int, onSelect: (Int) -> Unit) {
+    val l = LocalLuna.current
+    val accent = MaterialTheme.colorScheme.primary
+    Row(
+        Modifier.fillMaxWidth().titleBar().windowInsetsPadding(WindowInsets.navigationBars).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        labels.forEachIndexed { i, label ->
+            val on = i == selected
+            val face = if (on) Brush.verticalGradient(listOf(lerp(l.faceMid, accent, 0.30f), lerp(l.faceBottom, accent, 0.22f)))
+            else Brush.verticalGradient(listOf(l.faceTop, l.faceMid, l.faceBottom))
+            Column(
+                Modifier
+                    .weight(1f)
+                    .height(52.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(face)
+                    .bevelBorder(raised = !on)
+                    .clickable(role = Role.Tab) { onSelect(i) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(icons[i], label, Modifier.size(22.dp), tint = l.text)
+                Text(label, fontSize = 11.sp, maxLines = 1, color = l.text, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+            }
+        }
+    }
+}
+
+/** On/off control: XP checkbox (sunken white box with a tick) in Luna, Material switch otherwise. */
+@Composable
+fun AppToggle(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val l = LocalLuna.current
+    if (!l.enabled) {
+        Switch(checked = checked, onCheckedChange = onChange, modifier = modifier)
+        return
+    }
+    Box(
+        modifier
+            .padding(4.dp)
+            .size(22.dp)
+            .background(l.list)
+            .bevelBorder(raised = false)
+            .clickable(role = Role.Checkbox) { onChange(!checked) },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (checked) Icon(Icons.Filled.Check, "On", Modifier.size(16.dp), tint = l.text)
+    }
+}
+
+/** Label on the left, toggle on the right, with optional small description underneath. */
+@Composable
+fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, description: String? = null) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyMedium)
+            if (description != null) Text(description, style = MaterialTheme.typography.bodySmall)
+        }
+        AppToggle(checked, onChange)
+    }
+}
+
+/** Selectable option: tonal (accent border) when picked. Used instead of chips so Luna keeps its raised look. */
+@Composable
+fun AppChoice(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    AppButton(onClick, modifier, tonal = selected, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+        Text(label, maxLines = 1)
+    }
+}
+
+/** Tab strip for settings. XP property-sheet tabs in Luna (current tab is joined to the page below), Material tabs otherwise. */
+@Composable
+fun AppTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val l = LocalLuna.current
+    if (!l.enabled) {
+        androidx.compose.material3.ScrollableTabRow(selectedTabIndex = selected, modifier = modifier, edgePadding = 8.dp) {
+            labels.forEachIndexed { i, label ->
+                androidx.compose.material3.Tab(selected = i == selected, onClick = { onSelect(i) }, text = { Text(label, maxLines = 1) })
+            }
+        }
+        return
+    }
+    Row(modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp).padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
+        labels.forEachIndexed { i, label ->
+            val on = i == selected
+            Box(
+                Modifier
+                    .padding(end = 2.dp)
+                    .height(if (on) 38.dp else 32.dp)
+                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                    .background(if (on) l.panel else lerp(l.panel, l.edgeDark, 0.12f))
+                    .bevelBorder(raised = true)
+                    .clickable(role = Role.Tab) { onSelect(i) }
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, color = l.text, maxLines = 1, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+            }
+        }
+    }
 }

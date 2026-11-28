@@ -1,0 +1,223 @@
+package com.varispeed.player.ui
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.varispeed.player.data.Song
+import com.varispeed.player.tags.AudioTags
+import com.varispeed.player.tags.TagEdit
+import com.varispeed.player.tags.TagInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
+import kotlin.math.max
+
+private fun canWriteFiles(): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
+
+/** Embedded art is capped at 1200 px and re-encoded as JPEG so files don't balloon. */
+private suspend fun loadCover(ctx: android.content.Context, uri: Uri): ByteArray? = withContext(Dispatchers.IO) {
+    runCatching {
+        val bytes = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= 1200 && bounds.outHeight / (sample * 2) >= 1200) sample *= 2
+        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })!!
+        val big = max(bmp.width, bmp.height)
+        val out = if (big > 1200) {
+            val f = 1200f / big
+            Bitmap.createScaledBitmap(bmp, (bmp.width * f).toInt().coerceAtLeast(1), (bmp.height * f).toInt().coerceAtLeast(1), true)
+        } else bmp
+        ByteArrayOutputStream().also { out.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+    }.getOrNull()
+}
+
+@Composable
+fun TagEditorScreen(
+    song: Song,
+    albumSongs: List<Song>,
+    onSave: (edit: TagEdit, coverTargets: List<Song>, done: (String) -> Unit) -> Unit,
+    onBack: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    var allowed by remember { mutableStateOf(canWriteFiles()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { allowed = canWriteFiles() }
+
+    AppBackground(Modifier.pointerInput(Unit) {}) {
+        Column(Modifier.systemBarsPadding()) {
+            Row(Modifier.fillMaxWidth().titleBar(), verticalAlignment = Alignment.CenterVertically) {
+                ProvideTitleColors {
+                    TitleIconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                    Text("Edit tags", style = titleTextStyle())
+                }
+            }
+            if (!allowed) {
+                Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("To change tags, MusivaR needs permission to modify your audio files. Android asks for this once, under \"All files access\".")
+                    AppButton(
+                        onClick = {
+                            val i = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${ctx.packageName}"))
+                            runCatching { ctx.startActivity(i) }.onFailure {
+                                ctx.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                            }
+                        },
+                        Modifier.padding(top = 16.dp), tonal = true,
+                    ) { Text("Open settings") }
+                }
+            } else {
+                val info by produceState<TagInfo?>(null, song.path) {
+                    value = withContext(Dispatchers.IO) {
+                        runCatching { AudioTags.read(File(song.path)) }.getOrNull() ?: TagInfo().also {
+                            it.title = song.title; it.artist = song.artist; it.album = song.album
+                            if (song.trackNo > 0) it.track = (song.trackNo % 1000).toString()
+                        }
+                    }
+                }
+                val loaded = info
+                if (loaded == null) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                } else {
+                    EditorBody(song, loaded, albumSongs, onSave, onBack)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorBody(
+    song: Song,
+    info: TagInfo,
+    albumSongs: List<Song>,
+    onSave: (TagEdit, List<Song>, (String) -> Unit) -> Unit,
+    onBack: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var title by remember { mutableStateOf(info.title) }
+    var artist by remember { mutableStateOf(info.artist) }
+    var album by remember { mutableStateOf(info.album) }
+    var track by remember { mutableStateOf(info.track) }
+    var newArt by remember { mutableStateOf<ByteArray?>(null) }
+    var removeArt by remember { mutableStateOf(false) }
+    var wholeAlbum by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            val bytes = loadCover(ctx, uri)
+            if (bytes == null) android.widget.Toast.makeText(ctx, "Couldn't read that image", android.widget.Toast.LENGTH_LONG).show()
+            else { newArt = bytes; removeArt = false }
+        }
+    }
+    val preview = remember(newArt) { newArt?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } }
+
+    val edit = TagEdit().apply {
+        if (title.trim() != info.title) this.title = title.trim()
+        if (artist.trim() != info.artist) this.artist = artist.trim()
+        if (album.trim() != info.album) this.album = album.trim()
+        if (track.trim() != info.track) this.track = track.trim()
+        art = newArt
+        this.removeArt = removeArt && newArt == null
+    }
+    val others = albumSongs.filter { it.path != song.path }
+    val artChanged = newArt != null || (removeArt && newArt == null)
+
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(song.path.substringAfterLast('/'), style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(96.dp).clip(RoundedCornerShape(6.dp))) {
+                    when {
+                        preview != null -> Image(preview.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        removeArt -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No art", style = MaterialTheme.typography.bodySmall) }
+                        else -> ArtImage("tag${song.id}", song.uri, song.folder, 96.dp)
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AppButton(onClick = { picker.launch("image/*") }) { Text("Choose image…") }
+                    AppButton(onClick = { newArt = null; removeArt = true }, enabled = info.hasArt || newArt != null) { Text("Remove art") }
+                    if (artChanged) AppButton(onClick = { newArt = null; removeArt = false }) { Text("Undo art change") }
+                }
+            }
+            if (artChanged && others.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(wholeAlbum, { wholeAlbum = it })
+                    Text("Also apply to the other ${others.size} song${if (others.size == 1) "" else "s"} in this album")
+                }
+            }
+            Field("Title", title) { title = it }
+            Field("Artist", artist) { artist = it }
+            Field("Album", album) { album = it }
+            Field("Track number", track) { track = it }
+        }
+        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            AppButton(onClick = onBack, enabled = !saving) { Text("Cancel") }
+            AppButton(
+                onClick = {
+                    saving = true
+                    onSave(edit, if (wholeAlbum && artChanged) others else emptyList()) { msg ->
+                        android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show()
+                        saving = false
+                        if (msg.startsWith("Saved")) onBack()
+                    }
+                },
+                enabled = !edit.isEmpty && !saving && title.isNotBlank(),
+                tonal = true,
+            ) { Text(if (saving) "Saving…" else "Save") }
+        }
+    }
+}
+
+@Composable
+private fun Field(label: String, value: String, onChange: (String) -> Unit) {
+    AppTextField(value, onChange, label)
+}

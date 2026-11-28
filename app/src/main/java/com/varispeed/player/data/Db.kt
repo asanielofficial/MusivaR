@@ -14,7 +14,9 @@ import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
-/** Per-song listening data, keyed by file path. [rate] is the saved varispeed rate (null = 1.0). */
+/**
+ * Per-song listening data. The `path` column holds the history key (title + artist, see [statsKeyOf]);
+ * older installs stored file paths there and are converted by [StatsKeys.migrateLegacy]. [rate] is the saved varispeed rate (null = 1.0). */
 @Entity(tableName = "stats")
 data class StatsEntity(
     @PrimaryKey val path: String,
@@ -47,6 +49,9 @@ abstract class StatsDao {
 
     @Query("SELECT * FROM stats WHERE path = :path")
     abstract suspend fun get(path: String): StatsEntity?
+
+    @Query("DELETE FROM stats WHERE path = :path")
+    abstract suspend fun delete(path: String)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract suspend fun insertIgnore(e: StatsEntity)

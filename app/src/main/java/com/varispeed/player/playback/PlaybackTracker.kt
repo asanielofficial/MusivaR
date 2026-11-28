@@ -8,6 +8,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import com.varispeed.player.audio.VarispeedAudioProcessor
+import com.varispeed.player.data.AppSettings
+import com.varispeed.player.data.EXTRA_STATS_KEY
 import com.varispeed.player.data.StatsDao
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -26,6 +28,7 @@ class PlaybackTracker(
     private val dao: StatsDao,
     private val prefs: SharedPreferences,
     private val scope: CoroutineScope,
+    private val settings: AppSettings,
 ) : Player.Listener {
 
     /** When true the rate stays where you set it across songs, and nothing is saved per song. */
@@ -61,19 +64,24 @@ class PlaybackTracker(
 
     fun persistRate() {
         if (keepRate) return
-        val path = player.currentMediaItem?.mediaId ?: return
+        val path = keyOf(player.currentMediaItem) ?: return
         val r = lastRequestedRate ?: player.playbackParameters.speed.toDouble()
         scope.launch { dao.saveRate(path, if (abs(r - 1.0) < 1e-4) null else r) }
     }
+
+    /** History key of a queue item (title+artist); falls back to the file path for items built without one. */
+    private fun keyOf(item: MediaItem?): String? =
+        item?.mediaMetadata?.extras?.getString(EXTRA_STATS_KEY) ?: item?.mediaId
 
     private fun tick() {
         if (!player.isPlaying || counted) return
         listenedMs += 1000
         val dur = player.duration
-        val needed = if (dur > 0) min(30_000L, dur / 2) else 30_000L
+        val limit = settings.countAfterSeconds * 1000L
+        val needed = if (dur > 0) min(limit, dur / 2) else limit
         if (listenedMs >= needed) {
             counted = true
-            val path = player.currentMediaItem?.mediaId ?: return
+            val path = keyOf(player.currentMediaItem) ?: return
             scope.launch { dao.recordPlay(path, System.currentTimeMillis()) }
         }
     }
@@ -83,7 +91,7 @@ class PlaybackTracker(
         counted = false
         if (mediaItem == null || keepRate) return
         scope.launch {
-            val saved = dao.get(mediaItem.mediaId)?.rate ?: 1.0
+            val saved = keyOf(mediaItem)?.let { dao.get(it) }?.rate ?: 1.0
             if (player.currentMediaItem?.mediaId == mediaItem.mediaId) {
                 player.setPlaybackSpeed(saved.toFloat())
             }

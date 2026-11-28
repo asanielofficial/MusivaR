@@ -13,6 +13,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.input.ImeAction
 
 /** Search box with a search icon and a clear button. Luna draws it as a white sunken field. */
@@ -28,7 +30,7 @@ fun SearchField(
         OutlinedTextFieldDefaults.colors(
             focusedContainerColor = luna.list, unfocusedContainerColor = luna.list,
             focusedTextColor = luna.text, unfocusedTextColor = luna.text,
-            unfocusedBorderColor = luna.edgeDark, focusedBorderColor = luna.border,
+            unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent,
             focusedLeadingIconColor = luna.text, unfocusedLeadingIconColor = luna.text,
             focusedTrailingIconColor = luna.text, unfocusedTrailingIconColor = luna.text,
             focusedPlaceholderColor = luna.text.copy(alpha = 0.6f),
@@ -50,7 +52,8 @@ fun SearchField(
         },
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Search),
         colors = colors,
-        modifier = modifier,
+        shape = if (luna.enabled) RectangleShape else OutlinedTextFieldDefaults.shape,
+        modifier = if (luna.enabled) modifier.bevelBorder(raised = false) else modifier,
     )
 }
 
@@ -60,4 +63,25 @@ fun NoMatches(modifier: Modifier = Modifier) {
     androidx.compose.foundation.layout.Box(modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
         Text("No matches", modifier = Modifier.padding(24.dp))
     }
+}
+
+/** Labeled single-line text field. Luna draws it as a sunken white box. */
+@Composable
+fun AppTextField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier.fillMaxWidth()) {
+    val luna = LocalLuna.current
+    val colors = if (luna.enabled) {
+        OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = luna.list, unfocusedContainerColor = luna.list,
+            focusedTextColor = luna.text, unfocusedTextColor = luna.text,
+            unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent,
+            focusedLabelColor = luna.text, unfocusedLabelColor = luna.text.copy(alpha = 0.75f),
+        )
+    } else {
+        OutlinedTextFieldDefaults.colors()
+    }
+    OutlinedTextField(
+        value = value, onValueChange = onChange, label = { Text(label) }, singleLine = true, colors = colors,
+        shape = if (luna.enabled) RectangleShape else OutlinedTextFieldDefaults.shape,
+        modifier = if (luna.enabled) modifier.bevelBorder(raised = false) else modifier,
+    )
 }

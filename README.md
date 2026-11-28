@@ -37,3 +37,24 @@ Unit test for the resampler (pitch, length, unity transparency): `./gradlew :app
 
 Importing Musicolet's backup, tag editing, EQ, lyrics, widgets, Android Auto.
 Gapless is whatever ExoPlayer provides.
+
+## Tag editor
+Song menu → **Edit tags…** edits title, artist, album, track number and cover art for MP3 (ID3v2.3/2.4), FLAC and Opus.
+It needs "All files access" (Android asks once; the screen links you to the right Settings page).
+Cover art can be picked from your phone, removed, and optionally applied to the whole album. Art is resized to 1200 px JPEG.
+Files are rewritten to a temp file and swapped in, audio data is copied untouched. The writers are plain Java (`tags/`), tested against ffmpeg-made files.
+ID3v2.2 tags (very old) are refused rather than damaged.
+
+## Listening history
+Play counts, last played and saved speed are keyed by **title + artist** (case, accents and extra spaces ignored), not by file name or path.
+Two files with the same title+artist share one history. Editing a song's title/artist in the tag editor moves its history along.
+Playlists still point at files. Existing path-based history is converted automatically the first time the library loads.
+Backups: v2 files use the new key; v1 backups (paths) are still importable.
+
+## Folders, settings, sleep timer, queue
+- **Folders tab** is a tree: breadcrumb at the top, subfolders then songs, Back goes up a folder, search looks through everything below the current folder. "Play all" / "Shuffle" cover the whole folder tree.
+- **Settings** has tabs (Appearance, Playback, Library, Backup, About): list options, start tab, play-count threshold, pause on unplug, queue restore, sleep-timer fade, tag-editor permission status.
+- **Sleep timer** (clock button on Now playing): 5 min to 2 h, or end of the current song; fade-out (3-30 s) or hard stop.
+- **Pitch readout**: cents and the frequency A4 (440 Hz) becomes, shown in the varispeed panel.
+- **Queue**: per-song menu (play next, move up/down, remove), save the queue as a playlist, clear upcoming songs.
+- **Luna**: bevels are two pixel-aligned mitered rings drawn over the content; title bar and tab bar are glossy; buttons, tabs, fields and checkboxes are bevelled.

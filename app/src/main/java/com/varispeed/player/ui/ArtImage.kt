@@ -18,6 +18,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +45,16 @@ object ArtCache {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
     private val missing = ConcurrentHashMap.newKeySet<String>()
+
+    /** Bumped by [invalidate] so images on screen reload after the art in a file changed. */
+    var version by mutableIntStateOf(0)
+        private set
+
+    fun invalidate() {
+        cache.evictAll()
+        missing.clear()
+        version++
+    }
     private val gate = Semaphore(3)
 
     private val coverNames = listOf(
@@ -97,7 +109,7 @@ object ArtCache {
 fun ArtImage(key: String, uri: Uri?, folder: String?, size: Dp, modifier: Modifier = Modifier, loadSize: Dp = size) {
     val ctx = LocalContext.current.applicationContext
     val px = with(LocalDensity.current) { loadSize.roundToPx() }
-    val bitmap by produceState<Bitmap?>(initialValue = null, key, px) {
+    val bitmap by produceState<Bitmap?>(initialValue = null, key, px, ArtCache.version) {
         value = if (uri == null) null else ArtCache.get(ctx, key, uri, folder, px)
     }
     Box(

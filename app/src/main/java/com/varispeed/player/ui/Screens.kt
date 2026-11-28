@@ -90,6 +90,7 @@ class SongActions(
     val playNext: (Song) -> Unit,
     val enqueue: (Song) -> Unit,
     val addToPlaylist: (Song) -> Unit,
+    val editTags: (Song) -> Unit,
 )
 
 private data class Group(val key: String, val title: String, val subtitle: String, val art: Song?) {
@@ -121,20 +122,24 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
     val stats by vm.stats.collectAsState()
     val playlists by vm.playlists.collectAsState()
 
+    val settings = ctx.app.settings
     LaunchedEffect(songs) {
-        if (songs.isNotEmpty()) queueStore.restore(songs)
+        if (songs.isNotEmpty() && settings.resumeQueue) queueStore.restore(songs)
     }
 
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(settings.startTab.coerceIn(0, NAV.size - 1)) }
     var stack by remember { mutableStateOf(listOf<Detail>()) }
     var showPlayer by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var pickFor by remember { mutableStateOf<Song?>(null) }
+    var editing by remember { mutableStateOf<Song?>(null) }
     // One search box per tab; each keeps its text when you switch tabs.
     var albumQuery by rememberSaveable { mutableStateOf("") }
     var artistQuery by rememberSaveable { mutableStateOf("") }
     var folderQuery by rememberSaveable { mutableStateOf("") }
     var playlistQuery by rememberSaveable { mutableStateOf("") }
+    var folderCur by rememberSaveable { mutableStateOf("") }
+    val folderRoot = remember(songs) { commonRoot(songs) }
     // With the keyboard open, hide the player/tab bar so the list gets the room and nothing floats over the keys.
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
@@ -163,12 +168,18 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                 if (player.mediaItemCount == 0) playList(listOf(s), 0) else player.addMediaItem(s.toMediaItem())
             },
             addToPlaylist = { pickFor = it },
+            editTags = { editing = it },
         )
     }
 
+    // Lowest priority: in the folder tree, Back goes up one folder.
+    BackHandler(enabled = tab == 3 && stack.isEmpty() && folderCur.length > folderRoot.length) {
+        folderCur = folderCur.substringBeforeLast('/', folderRoot)
+    }
     BackHandler(enabled = stack.isNotEmpty()) { stack = stack.dropLast(1) }
     BackHandler(enabled = showPlayer) { showPlayer = false }
     BackHandler(enabled = showSettings) { showSettings = false }
+    BackHandler(enabled = editing != null) { editing = null }
 
     Box(Modifier.fillMaxSize()) {
         AppBackground {
@@ -178,7 +189,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                 topBar = {
                     TopAppBar(
                         title = { Text("MusivaR", style = titleTextStyle()) },
-                        actions = { IconButton(onClick = { showSettings = true }) { Icon(Icons.Filled.Settings, "Settings") } },
+                        actions = { TitleIconButton(onClick = { showSettings = true }) { Icon(Icons.Filled.Settings, "Settings") } },
                         colors = if (luna.enabled) {
                             TopAppBarDefaults.topAppBarColors(
                                 containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent,
@@ -194,18 +205,18 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                 bottomBar = {
                     if (!imeVisible) Column {
                         MiniPlayer(ui) { showPlayer = true }
-                        NavigationBar(
-                            containerColor = if (luna.enabled) Color.Transparent else NavigationBarDefaults.containerColor,
-                            modifier = Modifier.titleBar(),
-                        ) {
-                            NAV.forEachIndexed { i, item ->
-                                NavigationBarItem(
-                                    selected = tab == i,
-                                    onClick = { tab = i; stack = emptyList() },
-                                    icon = { Icon(item.icon, item.label) },
-                                    label = { Text(item.label) },
-                                    colors = navItemColors(),
-                                )
+                        if (luna.enabled) {
+                            LunaTabBar(NAV.map { it.label }, NAV.map { it.icon }, tab) { i -> tab = i; stack = emptyList() }
+                        } else {
+                            NavigationBar {
+                                NAV.forEachIndexed { i, item ->
+                                    NavigationBarItem(
+                                        selected = tab == i,
+                                        onClick = { tab = i; stack = emptyList() },
+                                        icon = { Icon(item.icon, item.label) },
+                                        label = { Text(item.label) },
+                                    )
+                                }
                             }
                         }
                     }
@@ -258,14 +269,11 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                                 query = artistQuery, onQuery = { artistQuery = it }, noun = "artists",
                             ) { g -> stack = stack + Detail(Kind.Artist, g.key, g.title) }
 
-                            3 -> GroupList(
-                                remember(songs) {
-                                    songs.groupBy { it.folder }.map { (f, l) ->
-                                        Group(f, f.substringAfterLast('/'), "$f · ${l.size} songs", l.first())
-                                    }.sortedBy { it.title.lowercase() }
-                                },
-                                query = folderQuery, onQuery = { folderQuery = it }, noun = "folders",
-                            ) { g -> stack = stack + Detail(Kind.Folder, g.key, g.title) }
+                            3 -> FoldersTab(
+                                songs, stats, actions, playList,
+                                root = folderRoot, current = folderCur, onOpen = { folderCur = it },
+                                query = folderQuery, onQuery = { folderQuery = it },
+                            )
 
                             else -> PlaylistsTab(playlists, vm, playlistQuery, { playlistQuery = it }) { p -> stack = stack + Detail(Kind.Playlist, p.id.toString(), p.name) }
                         }
@@ -274,7 +282,25 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
             }
         }
 
-        if (showPlayer) NowPlaying(ui, tracker) { showPlayer = false }
+        if (showPlayer) {
+            NowPlaying(
+                ui, tracker,
+                onSaveQueue = { name ->
+                    val paths = List(player.mediaItemCount) { player.getMediaItemAt(it).mediaId }
+                    vm.savePlaylist(name, paths)
+                    toast("Saved \"$name\" (${paths.size} songs)")
+                },
+            ) { showPlayer = false }
+        }
+
+        editing?.let { song ->
+            TagEditorScreen(
+                song = song,
+                albumSongs = remember(songs, song) { songs.filter { it.albumId == song.albumId } },
+                onSave = { edit, targets, done -> vm.saveTags(song, edit, targets, done) },
+                onBack = { editing = null },
+            )
+        }
 
         if (showSettings) {
             SettingsScreen(
@@ -318,8 +344,8 @@ private fun SongsTab(
             SortMode.Artist -> filtered.sortedWith(compareBy({ it.artist.lowercase() }, { it.album.lowercase() }, { it.trackNo }))
             SortMode.Album -> filtered.sortedWith(compareBy({ it.album.lowercase() }, { it.trackNo }))
             SortMode.Added -> filtered.sortedByDescending { it.dateAdded }
-            SortMode.MostPlayed -> filtered.sortedByDescending { stats[it.path]?.playCount ?: 0 }
-            SortMode.LastPlayed -> filtered.sortedByDescending { stats[it.path]?.lastPlayed ?: 0L }
+            SortMode.MostPlayed -> filtered.sortedByDescending { stats[it.statsKey]?.playCount ?: 0 }
+            SortMode.LastPlayed -> filtered.sortedByDescending { stats[it.statsKey]?.lastPlayed ?: 0L }
         }
     }
     val indexKey: ((Song) -> String)? = when (sort) {
@@ -358,6 +384,7 @@ private fun GroupList(
 ) {
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val showArt = LocalContext.current.app.settings.showArt
     val groups = remember(all, query) {
         val tokens = queryTokens(query)
         if (tokens.isEmpty()) all else all.filter { matchesAll(it.searchKey, tokens) }
@@ -376,7 +403,7 @@ private fun GroupList(
                 ListItem(
                     headlineContent = { Text(g.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = { Text(g.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    leadingContent = { g.art?.let { ArtImage("alb${it.albumId}", it.uri, it.folder, 48.dp) } },
+                    leadingContent = if (showArt) ({ g.art?.let { ArtImage("alb${it.albumId}", it.uri, it.folder, 48.dp) } }) else null,
                     colors = rowColors(),
                     modifier = Modifier.clickable { onClick(g) },
                 )
@@ -510,10 +537,13 @@ fun SongList(
     indexKey: ((Song) -> String)? = null,
     /** When this value changes (new search text, new sort) the list jumps back to the top. */
     resetKey: Any? = null,
+    /** Extra rows shown above the songs (the folder tree uses this for subfolders). */
+    headerContent: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null,
     onPlay: (Int) -> Unit,
     onRemove: ((Int) -> Unit)? = null,
 ) {
     val state = rememberLazyListState()
+    val settings = LocalContext.current.app.settings
     LaunchedEffect(resetKey) { state.scrollToItem(0) }
     val scope = rememberCoroutineScope()
     val showIndex = indexKey != null && songs.size > 40
@@ -526,18 +556,21 @@ fun SongList(
             Modifier.fillMaxSize(), state = state,
             contentPadding = PaddingValues(end = if (showIndex) 22.dp else 0.dp),
         ) {
+            headerContent?.invoke(this)
             itemsIndexed(songs, key = { i, s -> if (onRemove != null) "p$i" else "s${s.id}" }) { i, s ->
-                val st = stats[s.path]
+                val st = stats[s.statsKey]
                 var menu by remember { mutableStateOf(false) }
                 ListItem(
                     headlineContent = { Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = { Text("${s.artist} · ${s.album}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    leadingContent = { ArtImage("alb${s.albumId}", s.uri, s.folder, 48.dp) },
+                    leadingContent = if (settings.showArt) ({ ArtImage("alb${s.albumId}", s.uri, s.folder, 48.dp) }) else null,
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(horizontalAlignment = Alignment.End) {
-                                if (st != null && st.playCount > 0) Text("${st.playCount}×", style = MaterialTheme.typography.labelSmall)
-                                st?.rate?.let { Text("%+.2f st".format(rateToSemitones(it)), style = MaterialTheme.typography.labelSmall) }
+                                if (settings.showPlayCounts) {
+                                    if (st != null && st.playCount > 0) Text("${st.playCount}×", style = MaterialTheme.typography.labelSmall)
+                                    st?.rate?.let { Text("%+.2f st".format(rateToSemitones(it)), style = MaterialTheme.typography.labelSmall) }
+                                }
                             }
                             Box {
                                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
@@ -545,6 +578,7 @@ fun SongList(
                                     DropdownMenuItem(text = { Text("Play next") }, onClick = { menu = false; actions.playNext(s) })
                                     DropdownMenuItem(text = { Text("Add to queue") }, onClick = { menu = false; actions.enqueue(s) })
                                     DropdownMenuItem(text = { Text("Add to playlist…") }, onClick = { menu = false; actions.addToPlaylist(s) })
+                                    DropdownMenuItem(text = { Text("Edit tags…") }, onClick = { menu = false; actions.editTags(s) })
                                     if (onRemove != null) {
                                         DropdownMenuItem(text = { Text("Remove from playlist") }, onClick = { menu = false; onRemove(i) })
                                     }
@@ -591,7 +625,7 @@ private fun PlaylistPickerDialog(
 }
 
 @Composable
-private fun NameDialog(title: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
+fun NameDialog(title: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,

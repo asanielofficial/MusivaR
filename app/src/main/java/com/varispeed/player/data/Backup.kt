@@ -13,13 +13,13 @@ object Backup {
 
     suspend fun export(resolver: ContentResolver, uri: Uri, db: AppDatabase) {
         val root = JSONObject()
-        root.put("version", 1)
+        root.put("version", 2) // 2: stats are keyed by title+artist ("key"); v1 used file paths
 
         val stats = JSONArray()
         for (s in db.statsDao().all()) {
             stats.put(
                 JSONObject()
-                    .put("path", s.path)
+                    .put("key", s.path)
                     .put("playCount", s.playCount)
                     .put("lastPlayed", s.lastPlayed)
                     .put("rate", s.rate ?: JSONObject.NULL)
@@ -40,16 +40,18 @@ object Backup {
     }
 
     /** Merges a backup into the database. Counts take the higher value, existing playlists are left alone. */
-    suspend fun import(resolver: ContentResolver, uri: Uri, db: AppDatabase): Pair<Int, Int> {
+    suspend fun import(resolver: ContentResolver, uri: Uri, db: AppDatabase, songs: List<Song>): Pair<Int, Int> {
         val text = resolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
             ?: error("Could not open the backup file")
         val root = JSONObject(text)
 
         var statCount = 0
+        val byPath = songs.associateBy { it.path }
         val stats = root.optJSONArray("stats") ?: JSONArray()
         for (i in 0 until stats.length()) {
             val o = stats.getJSONObject(i)
-            val path = o.getString("path")
+            // v2 backups carry the history key; v1 backups carry file paths, which we translate via the library.
+            val path = if (o.has("key")) o.getString("key") else byPath[o.getString("path")]?.statsKey ?: continue
             val incoming = StatsEntity(
                 path = path,
                 playCount = o.optInt("playCount", 0),

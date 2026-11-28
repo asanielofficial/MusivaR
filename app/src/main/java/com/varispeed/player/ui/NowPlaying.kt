@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,7 +23,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.platform.LocalContext
+import com.varispeed.player.app
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -40,7 +47,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -99,15 +105,18 @@ fun MiniPlayer(ui: PlayerUi, onClick: () -> Unit) {
 
 /** Compact, non-scrolling player: the cover takes whatever space is left; varispeed lives in a dropdown at the bottom. */
 @Composable
-fun NowPlaying(ui: PlayerUi, tracker: PlaybackTracker, onClose: () -> Unit) {
+fun NowPlaying(ui: PlayerUi, tracker: PlaybackTracker, onSaveQueue: (String) -> Unit, onClose: () -> Unit) {
     var showQueue by remember { mutableStateOf(false) }
+    var showSleep by remember { mutableStateOf(false) }
+    val app = LocalContext.current.app
+    val timer = app.sleepTimer
     androidx.activity.compose.BackHandler(enabled = showQueue) { showQueue = false }
     val player = ui.player
     val luna = LocalLuna.current
 
     AppBackground(Modifier.pointerInput(Unit) {}) {
         if (showQueue) {
-            QueueView(ui, onBack = { showQueue = false }, modifier = Modifier.systemBarsPadding())
+            QueueView(ui, onSaveQueue, onBack = { showQueue = false }, modifier = Modifier.systemBarsPadding())
             return@AppBackground
         }
 
@@ -125,9 +134,10 @@ fun NowPlaying(ui: PlayerUi, tracker: PlaybackTracker, onClose: () -> Unit) {
         ) {
             Row(Modifier.fillMaxWidth().titleBar(), verticalAlignment = Alignment.CenterVertically) {
                 ProvideTitleColors {
-                    IconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, "Close") }
+                    TitleIconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, "Close") }
                     Text("Now playing", Modifier.weight(1f), style = titleTextStyle().copy(fontSize = 18.sp))
-                    IconButton(onClick = { showQueue = true }) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "Queue") }
+                    TitleIconButton(onClick = { showSleep = true }) { Icon(Icons.Filled.Bedtime, "Sleep timer") }
+                    TitleIconButton(onClick = { showQueue = true }) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "Queue") }
                 }
             }
 
@@ -156,6 +166,13 @@ fun NowPlaying(ui: PlayerUi, tracker: PlaybackTracker, onClose: () -> Unit) {
                 "${md?.artist ?: ""}  ·  ${md?.albumTitle ?: ""}",
                 style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
+
+            if (timer.active) {
+                Text(
+                    if (timer.endOfSong) "Sleep timer: end of this song" else "Sleep timer: ${formatTime(timer.remainingMs)} left",
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
 
             // Seek bar: time, slider, time on one row.
             var drag by remember { mutableStateOf<Float?>(null) }
@@ -218,6 +235,7 @@ fun NowPlaying(ui: PlayerUi, tracker: PlaybackTracker, onClose: () -> Unit) {
             VarispeedDropdown(ui, tracker)
         }
     }
+    if (showSleep) SleepTimerDialog(timer, app.settings) { showSleep = false }
 }
 
 /**
@@ -254,6 +272,11 @@ fun VarispeedDropdown(ui: PlayerUi, tracker: PlaybackTracker) {
         }
         AnimatedVisibility(open) {
             Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp)) {
+                // Tuning reference, A4 = 440 Hz: what a 440 Hz tone becomes at the current setting.
+                Text(
+                    "%+.0f ¢  ·  A4 = %.1f Hz".format(shownSt * 100.0, 440.0 * shownRate),
+                    Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
+                )
                 AppSlider(
                     value = shownSt.toFloat(),
                     onValueChange = {
@@ -276,17 +299,11 @@ fun VarispeedDropdown(ui: PlayerUi, tracker: PlaybackTracker) {
                     NudgeButton("+1 st", Modifier.weight(1f)) { setSemitones(if (snap) st.roundToInt() + 1.0 else st + 1.0, true) }
                 }
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Snap slider to whole semitones", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = snap, onCheckedChange = { snap = it })
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (tracker.keepRate) "One setting for all songs (nothing saved per song)" else "Each song remembers its own setting",
-                        Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Switch(checked = tracker.keepRate, onCheckedChange = { tracker.updateKeepRate(it) })
-                }
+                ToggleRow("Snap slider to whole semitones", snap, { snap = it })
+                ToggleRow(
+                    if (tracker.keepRate) "One setting for all songs (nothing saved per song)" else "Each song remembers its own setting",
+                    tracker.keepRate, { tracker.updateKeepRate(it) },
+                )
             }
         }
     }
@@ -300,21 +317,38 @@ private fun NudgeButton(label: String, modifier: Modifier, tonal: Boolean = fals
 }
 
 @Composable
-fun QueueView(ui: PlayerUi, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val player = ui.player
     val luna = LocalLuna.current
     val items = remember(ui.queueVersion) { List(player.mediaItemCount) { player.getMediaItemAt(it) } }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = ui.currentIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0)))
+    var headerMenu by remember { mutableStateOf(false) }
+    var naming by remember { mutableStateOf(false) }
 
     Column(modifier.fillMaxSize().padding(if (luna.enabled) 6.dp else 0.dp).raisedPanel()) {
         Row(Modifier.fillMaxWidth().titleBar(), verticalAlignment = Alignment.CenterVertically) {
             ProvideTitleColors {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                Text("Queue (${items.size})", style = titleTextStyle().copy(fontSize = 18.sp))
+                TitleIconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                Text("Queue (${items.size})", Modifier.weight(1f), style = titleTextStyle().copy(fontSize = 18.sp))
+                Box {
+                    TitleIconButton(onClick = { headerMenu = true }) { Icon(Icons.Filled.MoreVert, "Queue options") }
+                    DropdownMenu(expanded = headerMenu, onDismissRequest = { headerMenu = false }) {
+                        DropdownMenuItem(text = { Text("Save as playlist…") }, onClick = { headerMenu = false; naming = true })
+                        DropdownMenuItem(
+                            text = { Text("Clear upcoming songs") },
+                            onClick = {
+                                headerMenu = false
+                                val next = player.currentMediaItemIndex + 1
+                                if (next < player.mediaItemCount) player.removeMediaItems(next, player.mediaItemCount)
+                            },
+                        )
+                    }
+                }
             }
         }
         LazyColumn(state = listState, modifier = Modifier.weight(1f).padding(if (luna.enabled) 6.dp else 0.dp).sunkenPanel()) {
             itemsIndexed(items) { i, mi ->
+                var menu by remember { mutableStateOf(false) }
                 ListItem(
                     headlineContent = { Text(mi.mediaMetadata.title?.toString() ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = { Text(mi.mediaMetadata.artist?.toString() ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -323,7 +357,25 @@ fun QueueView(ui: PlayerUi, onBack: () -> Unit, modifier: Modifier = Modifier) {
                         else Text("${i + 1}", style = MaterialTheme.typography.bodySmall)
                     },
                     trailingContent = {
-                        IconButton(onClick = { player.removeMediaItem(i) }) { Icon(Icons.Filled.Close, "Remove from queue") }
+                        Box {
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Play next") },
+                                    onClick = {
+                                        menu = false
+                                        val cur = player.currentMediaItemIndex
+                                        if (i != cur) player.moveMediaItem(i, if (i > cur) cur + 1 else cur)
+                                    },
+                                )
+                                DropdownMenuItem(text = { Text("Move up") }, onClick = { menu = false; if (i > 0) player.moveMediaItem(i, i - 1) })
+                                DropdownMenuItem(
+                                    text = { Text("Move down") },
+                                    onClick = { menu = false; if (i < player.mediaItemCount - 1) player.moveMediaItem(i, i + 1) },
+                                )
+                                DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; player.removeMediaItem(i) })
+                            }
+                        }
                     },
                     colors = rowColors(),
                     modifier = Modifier.clickable { player.seekTo(i, 0L) },
@@ -331,4 +383,5 @@ fun QueueView(ui: PlayerUi, onBack: () -> Unit, modifier: Modifier = Modifier) {
             }
         }
     }
+    if (naming) NameDialog("Save queue as playlist", onConfirm = { onSaveQueue(it); naming = false }, onDismiss = { naming = false })
 }
