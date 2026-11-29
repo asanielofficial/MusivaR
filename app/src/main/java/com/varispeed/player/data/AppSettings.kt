@@ -55,6 +55,9 @@ class AppSettings(prefs: SharedPreferences) {
     var sleepFade by PrefBool(prefs, "s_sleep_fade", true)
     var sleepFadeSeconds by PrefInt(prefs, "s_sleep_fade_s", 10)
 
+    /** Crossfade length between songs in seconds; 0 = off (plain gapless). */
+    var crossfadeSeconds by PrefInt(prefs, "s_crossfade", 0)
+
     /** Minutes the sleep timer dialog starts with. */
     var sleepMinutes by PrefInt(prefs, "s_sleep_min", 30)
 }

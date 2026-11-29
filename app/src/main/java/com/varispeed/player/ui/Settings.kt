@@ -223,6 +223,12 @@ private fun PlaybackTab() {
             "Comes back paused at the same position. Applies from the next launch.",
         )
     }
+    Section("Song transitions") {
+        Text("Songs always play gapless. Crossfade overlaps the end of one song with the start of the next.", style = MaterialTheme.typography.bodySmall)
+        Text("Crossfade length", style = MaterialTheme.typography.bodyMedium)
+        ChipRow(listOf(0, 2, 4, 6, 8, 12), settings.crossfadeSeconds, { if (it == 0) "Off" else "$it s" }) { settings.crossfadeSeconds = it }
+        Text("Skipping, seeking and repeat-one never crossfade. Uses a little extra CPU while fading.", style = MaterialTheme.typography.bodySmall)
+    }
     Section("Play counts") {
         Text("Count a play after listening for", style = MaterialTheme.typography.bodyMedium)
         ChipRow(listOf(10, 20, 30, 60), settings.countAfterSeconds, { "$it s" }) { settings.countAfterSeconds = it }

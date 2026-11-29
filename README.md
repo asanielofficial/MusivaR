@@ -63,3 +63,10 @@ Backups: v2 files use the new key; v1 backups (paths) are still importable.
 - **Playlists tab** now starts with smart lists (Most played, Recently played, Never played, Saved speed, Recently added) and a Listening stats row.
 - **Listening stats**: totals, bars for the last 14 days, top songs / artists / albums. Day-by-day data comes from a play log (`plays.log`) that starts with this version; totals use the existing counts. The log is included in backups.
 - **M3U**: "Import M3U…" matches entries to your library by path, then file name, then the "Artist - Title" comment; the playlist is named after the file and the summary says how many weren't found. Each playlist row has an export button (.m3u with absolute paths).
+
+## Update 3
+
+- **Gapless playback** – ExoPlayer plays gapless by default, and it works with the varispeed chain.
+- **Crossfade** – Settings → Playback → Song transitions (Off, 2–12 s). Off by default. Only automatic song changes crossfade; skip, seek and repeat-one never do. A second short-lived player plays the tail of the old song while the main player fades the next one in. Any problem cancels the fade and falls back to a normal song change.
+- **Sleep timer** – fade and hard-stop options (Settings → Playback); its volume now goes through a shared mixer so it combines with crossfade. "End of song" mode doesn't crossfade.
+- **Home-screen widget** – "MusivaR" widget: title, artist, previous / play-pause / next. Tap the text to open the app.

@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
  */
 class SleepTimer(
     private val player: ExoPlayer,
+    private val mixer: VolumeMixer,
     private val settings: AppSettings,
     private val scope: CoroutineScope,
 ) {
@@ -89,7 +90,7 @@ class SleepTimer(
         val fade = settings.sleepFadeSeconds * 1000L
         if (remainingWallMs < fade) {
             val x = (remainingWallMs.toFloat() / fade).coerceIn(0f, 1f)
-            player.volume = x * x // squared: sounds more even than a straight line
+            mixer.setSleep(x * x) // squared: sounds more even than a straight line
         }
     }
 
@@ -99,7 +100,7 @@ class SleepTimer(
         endListener?.let { player.removeListener(it) }
         endListener = null
         player.pauseAtEndOfMediaItems = false
-        player.volume = 1f
+        mixer.setSleep(1f)
         active = false
         endOfSong = false
         remainingMs = 0L

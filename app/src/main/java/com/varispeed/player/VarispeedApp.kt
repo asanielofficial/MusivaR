@@ -13,7 +13,10 @@ import com.varispeed.player.audio.VarispeedRenderersFactory
 import com.varispeed.player.data.AppDatabase
 import com.varispeed.player.data.AppSettings
 import com.varispeed.player.data.PlayLog
+import com.varispeed.player.playback.Crossfader
 import com.varispeed.player.playback.SleepTimer
+import com.varispeed.player.playback.VolumeMixer
+import com.varispeed.player.widget.WidgetUpdater
 import com.varispeed.player.playback.PlaybackTracker
 import com.varispeed.player.playback.QueueStore
 import com.varispeed.player.ui.ThemeStore
@@ -58,5 +61,34 @@ class VarispeedApp : Application() {
 
     val themeStore: ThemeStore by lazy { ThemeStore(prefs) }
 
-    val sleepTimer: SleepTimer by lazy { SleepTimer(player, settings, scope) }
+    val volumeMixer: VolumeMixer by lazy { VolumeMixer(player) }
+
+    val sleepTimer: SleepTimer by lazy { SleepTimer(player, volumeMixer, settings, scope) }
+
+    val crossfader: Crossfader by lazy {
+        Crossfader(
+            main = player, mixer = volumeMixer, settings = settings, scope = scope,
+            sleepWaitsForSongEnd = { sleepTimer.endOfSong },
+            newPlayer = {
+                val chain = VarispeedChain(VarispeedAudioProcessor())
+                ExoPlayer.Builder(this, VarispeedRenderersFactory(this, chain))
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(C.USAGE_MEDIA)
+                            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                            .build(),
+                        /* handleAudioFocus = */ false,
+                    )
+                    .build()
+            },
+        )
+    }
+
+    val widgetUpdater: WidgetUpdater by lazy { WidgetUpdater(this, player) }
+
+    override fun onCreate() {
+        super.onCreate()
+        crossfader.start()
+        widgetUpdater.start()
+    }
 }
