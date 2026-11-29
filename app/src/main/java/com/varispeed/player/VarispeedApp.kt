@@ -12,6 +12,7 @@ import com.varispeed.player.audio.VarispeedChain
 import com.varispeed.player.audio.VarispeedRenderersFactory
 import com.varispeed.player.data.AppDatabase
 import com.varispeed.player.data.AppSettings
+import com.varispeed.player.data.PlayLog
 import com.varispeed.player.playback.SleepTimer
 import com.varispeed.player.playback.PlaybackTracker
 import com.varispeed.player.playback.QueueStore
@@ -32,6 +33,7 @@ class VarispeedApp : Application() {
     val db: AppDatabase by lazy { AppDatabase.create(this) }
     val prefs: SharedPreferences by lazy { getSharedPreferences("varispeed", MODE_PRIVATE) }
     val settings: AppSettings by lazy { AppSettings(prefs) }
+    val playLog: PlayLog by lazy { PlayLog(this) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     /** Must first be touched on the main thread. */
@@ -50,7 +52,7 @@ class VarispeedApp : Application() {
             .build()
     }
 
-    val tracker: PlaybackTracker by lazy { PlaybackTracker(player, db.statsDao(), prefs, scope, settings) }
+    val tracker: PlaybackTracker by lazy { PlaybackTracker(player, db.statsDao(), prefs, scope, settings, playLog) }
 
     val queueStore: QueueStore by lazy { QueueStore(this, player, prefs, scope) }
 

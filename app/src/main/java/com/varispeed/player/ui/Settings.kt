@@ -320,7 +320,7 @@ private fun AboutTab() {
 }
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
+fun Section(title: String, content: @Composable () -> Unit) {
     val luna = LocalLuna.current
     val look = if (luna.enabled) Modifier.raisedPanel()
     else Modifier.clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)

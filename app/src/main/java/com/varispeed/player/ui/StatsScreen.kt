@@ -1,0 +1,146 @@
+package com.varispeed.player.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.varispeed.player.app
+import com.varispeed.player.data.ListeningStats
+import com.varispeed.player.data.Ranked
+import com.varispeed.player.data.Song
+import com.varispeed.player.data.StatsEntity
+import com.varispeed.player.data.StatsSummary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.Locale
+
+private fun duration(ms: Long): String {
+    val hours = ms / 3_600_000.0
+    return if (hours >= 48) String.format(Locale.US, "%.1f days", hours / 24) else String.format(Locale.US, "%.1f hours", hours)
+}
+
+@Composable
+fun StatsScreen(
+    songs: List<Song>,
+    stats: Map<String, StatsEntity>,
+    onPlay: (List<Song>, Int) -> Unit,
+    onBack: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val summary by produceState<StatsSummary?>(null, songs, stats) {
+        value = withContext(Dispatchers.Default) { ListeningStats.compute(songs, stats, ctx.app.playLog.readAll()) }
+    }
+
+    AppBackground(Modifier.pointerInput(Unit) {}) {
+        Column(Modifier.systemBarsPadding()) {
+            Row(Modifier.fillMaxWidth().titleBar(), verticalAlignment = Alignment.CenterVertically) {
+                ProvideTitleColors {
+                    TitleIconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                    Text("Listening stats", style = titleTextStyle())
+                }
+            }
+            val s = summary
+            if (s == null) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            } else {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+                    Overview(s)
+                    Days(s)
+                    Rankings("Top songs", s.topSongs) { i -> onPlay(s.topSongs.mapNotNull { it.song }, i) }
+                    Rankings("Top artists", s.topArtists, null)
+                    Rankings("Top albums", s.topAlbums, null)
+                    Spacer(Modifier.height(24.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Overview(s: StatsSummary) {
+    Section("Overview") {
+        if (s.totalPlays == 0) {
+            Text("No plays counted yet. A play counts after you listen for a while (see Settings → Playback).", style = MaterialTheme.typography.bodyMedium)
+        } else {
+            Text("${s.totalPlays} plays across ${s.songsPlayed} of ${s.songsTotal} songs", style = MaterialTheme.typography.titleSmall)
+            Text("About ${duration(s.listenedMs)} of listening", style = MaterialTheme.typography.bodyMedium)
+            Text(
+                "Estimated as plays × song length. Your library is ${duration(s.libraryMs)} long.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Days(s: StatsSummary) {
+    val primary = MaterialTheme.colorScheme.primary
+    Section("Last ${s.days.size} days") {
+        val max = s.days.maxOf { it.plays }.coerceAtLeast(1)
+        Row(Modifier.fillMaxWidth().height(110.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
+            s.days.forEach { d ->
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+                    if (d.plays > 0) Text("${d.plays}", fontSize = 9.sp, maxLines = 1)
+                    Box(
+                        Modifier.fillMaxWidth().height((70.dp * (d.plays.toFloat() / max)).coerceAtLeast(2.dp))
+                            .background(primary).bevelBorder(raised = true, rings = 1),
+                    )
+                    Text("${d.date.dayOfMonth}", fontSize = 9.sp, maxLines = 1)
+                }
+            }
+        }
+        Text("Past 7 days: ${s.last7} plays   ·   past 30 days: ${s.last30}", style = MaterialTheme.typography.bodyMedium)
+        Text(
+            "Day-by-day history starts when this version was installed (${s.loggedPlays} plays logged so far). " +
+                "Totals above include everything.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+@Composable
+private fun Rankings(title: String, rows: List<Ranked>, onTap: ((Int) -> Unit)?) {
+    if (rows.isEmpty()) return
+    Section(title) {
+        rows.forEachIndexed { i, r ->
+            Row(
+                Modifier.fillMaxWidth().then(if (onTap != null) Modifier.clickable { onTap(i) } else Modifier).padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("${i + 1}", Modifier.width(26.dp), style = MaterialTheme.typography.bodySmall)
+                Column(Modifier.weight(1f)) {
+                    Text(r.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                    Text(r.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                }
+                Text("${r.plays}×", style = MaterialTheme.typography.titleSmall)
+            }
+        }
+    }
+}

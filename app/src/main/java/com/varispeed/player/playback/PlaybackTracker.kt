@@ -10,6 +10,9 @@ import androidx.media3.common.Player
 import com.varispeed.player.audio.VarispeedAudioProcessor
 import com.varispeed.player.data.AppSettings
 import com.varispeed.player.data.EXTRA_STATS_KEY
+import com.varispeed.player.data.PlayLog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.varispeed.player.data.StatsDao
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -29,6 +32,7 @@ class PlaybackTracker(
     private val prefs: SharedPreferences,
     private val scope: CoroutineScope,
     private val settings: AppSettings,
+    private val log: PlayLog,
 ) : Player.Listener {
 
     /** When true the rate stays where you set it across songs, and nothing is saved per song. */
@@ -82,7 +86,11 @@ class PlaybackTracker(
         if (listenedMs >= needed) {
             counted = true
             val path = keyOf(player.currentMediaItem) ?: return
-            scope.launch { dao.recordPlay(path, System.currentTimeMillis()) }
+            val now = System.currentTimeMillis()
+            scope.launch {
+                dao.recordPlay(path, now)
+                withContext(Dispatchers.IO) { runCatching { log.append(path, now) } }
+            }
         }
     }
 

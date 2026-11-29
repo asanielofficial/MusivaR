@@ -1,0 +1,48 @@
+package com.varispeed.player.data
+
+import android.content.Context
+import java.io.File
+
+data class PlayEntry(val at: Long, val key: String)
+
+/**
+ * Append-only list of every counted play ("epoch-ms TAB song-key" per line), used for the stats screen.
+ * A plain file rather than a database table, so it can never get in the way of the stats database.
+ * History from before this log existed is not in it; play counts themselves are unaffected.
+ */
+class PlayLog(context: Context) {
+    private val file = File(context.filesDir, "plays.log")
+    private val lock = Any()
+
+    fun append(key: String, at: Long) {
+        synchronized(lock) {
+            file.appendText("$at\t${key.replace('\t', ' ').replace('\n', ' ')}\n")
+        }
+    }
+
+    fun readAll(): List<PlayEntry> {
+        synchronized(lock) {
+            if (!file.exists()) return emptyList()
+            return file.useLines { lines ->
+                lines.mapNotNull { line ->
+                    val tab = line.indexOf('\t')
+                    if (tab <= 0) return@mapNotNull null
+                    val at = line.substring(0, tab).toLongOrNull() ?: return@mapNotNull null
+                    PlayEntry(at, line.substring(tab + 1))
+                }.toList()
+            }
+        }
+    }
+
+    /** Adds entries that are not already present (used when importing a backup). Returns how many were new. */
+    fun merge(entries: List<PlayEntry>): Int {
+        synchronized(lock) {
+            val have = readAll().toHashSet()
+            val fresh = entries.filter { it !in have }
+            if (fresh.isEmpty()) return 0
+            val all = (have + fresh).sortedBy { it.at }
+            file.writeText(all.joinToString("") { "${it.at}\t${it.key.replace('\t', ' ').replace('\n', ' ')}\n" })
+            return fresh.size
+        }
+    }
+}

@@ -7,6 +7,7 @@ import com.varispeed.player.app
 import com.varispeed.player.data.Backup
 import com.varispeed.player.data.MediaStoreLoader
 import com.varispeed.player.data.PlaylistEntity
+import com.varispeed.player.data.PlaylistIo
 import com.varispeed.player.data.Song
 import com.varispeed.player.data.statsKeyOf
 import com.varispeed.player.data.StatsEntity
@@ -93,10 +94,49 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { db.playlistDao().deletePlaylist(id) }
     }
 
+    /** Writes the playlist as an .m3u file. Songs missing from the library are left out. */
+    fun exportPlaylist(playlistId: Long, uri: android.net.Uri, onDone: (String) -> Unit) {
+        viewModelScope.launch {
+            val msg = runCatching {
+                val songsInList = withContext(Dispatchers.IO) {
+                    val map = byPath.value
+                    db.playlistDao().items(playlistId).mapNotNull { map[it.path] }
+                }
+                withContext(Dispatchers.IO) { PlaylistIo.write(getApplication<Application>().contentResolver, uri, songsInList) }
+                "Exported ${songsInList.size} songs"
+            }.getOrElse { "Export failed: ${it.message}" }
+            onDone(msg)
+        }
+    }
+
+    /** Reads an .m3u/.m3u8 file into a new playlist named after the file. */
+    fun importPlaylist(uri: android.net.Uri, onDone: (String) -> Unit) {
+        viewModelScope.launch {
+            val resolver = getApplication<Application>().contentResolver
+            val msg = runCatching {
+                val name = PlaylistIo.nameFromFile(
+                    resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                        if (it.moveToFirst()) it.getString(0) else null
+                    }
+                )
+                val entries = withContext(Dispatchers.IO) { PlaylistIo.read(resolver, uri) }
+                val m = PlaylistIo.match(entries, songs.value)
+                if (m.songs.isEmpty()) {
+                    "No songs from \"$name\" were found in your library (${entries.size} entries)"
+                } else {
+                    val id = db.playlistDao().insertPlaylist(PlaylistEntity(name = name))
+                    m.songs.forEach { db.playlistDao().addPath(id, it.path) }
+                    "Imported \"$name\": ${m.songs.size} songs" + if (m.missing > 0) ", ${m.missing} not found" else ""
+                }
+            }.getOrElse { "Import failed: ${it.message}" }
+            onDone(msg)
+        }
+    }
+
     fun exportBackup(uri: android.net.Uri, onDone: (String) -> Unit) {
         viewModelScope.launch {
             val msg = runCatching {
-                withContext(Dispatchers.IO) { Backup.export(getApplication<Application>().contentResolver, uri, db) }
+                withContext(Dispatchers.IO) { Backup.export(getApplication<Application>().contentResolver, uri, db, getApplication<Application>().app.playLog) }
                 "Backup saved"
             }.getOrElse { "Export failed: ${it.message}" }
             onDone(msg)
@@ -107,7 +147,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val msg = runCatching {
                 val (s, p) = withContext(Dispatchers.IO) {
-                    Backup.import(getApplication<Application>().contentResolver, uri, db, songs.value)
+                    Backup.import(getApplication<Application>().contentResolver, uri, db, songs.value, getApplication<Application>().app.playLog)
                 }
                 "Imported stats for $s songs and $p new playlists"
             }.getOrElse { "Import failed: ${it.message}" }

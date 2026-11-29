@@ -11,7 +11,7 @@ import org.json.JSONObject
  */
 object Backup {
 
-    suspend fun export(resolver: ContentResolver, uri: Uri, db: AppDatabase) {
+    suspend fun export(resolver: ContentResolver, uri: Uri, db: AppDatabase, log: PlayLog) {
         val root = JSONObject()
         root.put("version", 2) // 2: stats are keyed by title+artist ("key"); v1 used file paths
 
@@ -35,12 +35,17 @@ object Backup {
         }
         root.put("playlists", playlists)
 
+        // Every counted play with its time, for the stats screen.
+        val plays = JSONArray()
+        for (e in log.readAll()) plays.put(JSONArray().put(e.at).put(e.key))
+        root.put("plays", plays)
+
         resolver.openOutputStream(uri, "wt")?.use { it.write(root.toString(1).toByteArray()) }
             ?: error("Could not open the destination file")
     }
 
     /** Merges a backup into the database. Counts take the higher value, existing playlists are left alone. */
-    suspend fun import(resolver: ContentResolver, uri: Uri, db: AppDatabase, songs: List<Song>): Pair<Int, Int> {
+    suspend fun import(resolver: ContentResolver, uri: Uri, db: AppDatabase, songs: List<Song>, log: PlayLog): Pair<Int, Int> {
         val text = resolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
             ?: error("Could not open the backup file")
         val root = JSONObject(text)
@@ -81,6 +86,15 @@ object Backup {
             for (j in 0 until paths.length()) db.playlistDao().addPath(id, paths.getString(j))
             existingNames.add(name.lowercase())
             playlistCount++
+        }
+        val playArr = root.optJSONArray("plays")
+        if (playArr != null) {
+            val entries = ArrayList<PlayEntry>(playArr.length())
+            for (i in 0 until playArr.length()) {
+                val a = playArr.optJSONArray(i) ?: continue
+                entries.add(PlayEntry(a.getLong(0), a.getString(1)))
+            }
+            log.merge(entries)
         }
         return statCount to playlistCount
     }

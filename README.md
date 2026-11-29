@@ -58,3 +58,8 @@ Backups: v2 files use the new key; v1 backups (paths) are still importable.
 - **Pitch readout**: cents and the frequency A4 (440 Hz) becomes, shown in the varispeed panel.
 - **Queue**: per-song menu (play next, move up/down, remove), save the queue as a playlist, clear upcoming songs.
 - **Luna**: bevels are two pixel-aligned mitered rings drawn over the content; title bar and tab bar are glossy; buttons, tabs, fields and checkboxes are bevelled.
+
+## Update 2: smart lists, stats, M3U
+- **Playlists tab** now starts with smart lists (Most played, Recently played, Never played, Saved speed, Recently added) and a Listening stats row.
+- **Listening stats**: totals, bars for the last 14 days, top songs / artists / albums. Day-by-day data comes from a play log (`plays.log`) that starts with this version; totals use the existing counts. The log is included in backups.
+- **M3U**: "Import M3U…" matches entries to your library by path, then file name, then the "Artist - Title" comment; the playlist is named after the file and the summary says how many weren't found. Each playlist row has an export button (.m3u with absolute paths).

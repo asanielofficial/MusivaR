@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.key
 import androidx.compose.ui.platform.LocalDensity
+import com.varispeed.player.data.SmartKind
+import com.varispeed.player.data.smartList
 import com.varispeed.player.data.matchesAll
 import com.varispeed.player.data.normalizeForSearch
 import com.varispeed.player.data.queryTokens
@@ -30,6 +32,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
@@ -82,7 +87,7 @@ enum class SortMode(val label: String) {
     Added("Recently added"), MostPlayed("Most played"), LastPlayed("Last played"),
 }
 
-enum class Kind { Album, Artist, Folder, Playlist }
+enum class Kind { Album, Artist, Folder, Playlist, Smart }
 
 data class Detail(val kind: Kind, val key: String, val title: String)
 
@@ -131,6 +136,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
     var stack by remember { mutableStateOf(listOf<Detail>()) }
     var showPlayer by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showStats by remember { mutableStateOf(false) }
     var pickFor by remember { mutableStateOf<Song?>(null) }
     var editing by remember { mutableStateOf<Song?>(null) }
     // One search box per tab; each keeps its text when you switch tabs.
@@ -178,6 +184,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
     }
     BackHandler(enabled = stack.isNotEmpty()) { stack = stack.dropLast(1) }
     BackHandler(enabled = showPlayer) { showPlayer = false }
+    BackHandler(enabled = showStats) { showStats = false }
     BackHandler(enabled = showSettings) { showSettings = false }
     BackHandler(enabled = editing != null) { editing = null }
 
@@ -275,7 +282,11 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                                 query = folderQuery, onQuery = { folderQuery = it },
                             )
 
-                            else -> PlaylistsTab(playlists, vm, playlistQuery, { playlistQuery = it }) { p -> stack = stack + Detail(Kind.Playlist, p.id.toString(), p.name) }
+                            else -> PlaylistsTab(
+                                playlists, vm, playlistQuery, { playlistQuery = it }, toast,
+                                onSmart = { k -> stack = stack + Detail(Kind.Smart, k.name, k.label) },
+                                onStats = { showStats = true },
+                            ) { p -> stack = stack + Detail(Kind.Playlist, p.id.toString(), p.name) }
                         }
                     }
                 }
@@ -300,6 +311,10 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                 onSave = { edit, targets, done -> vm.saveTags(song, edit, targets, done) },
                 onBack = { editing = null },
             )
+        }
+
+        if (showStats) {
+            StatsScreen(songs, stats, onPlay = { list, i -> playList(list, i) }, onBack = { showStats = false })
         }
 
         if (showSettings) {
@@ -423,26 +438,75 @@ private fun PlaylistsTab(
     vm: LibraryViewModel,
     query: String,
     onQuery: (String) -> Unit,
+    toast: (String) -> Unit,
+    onSmart: (SmartKind) -> Unit,
+    onStats: () -> Unit,
     onOpen: (PlaylistEntity) -> Unit,
 ) {
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<PlaylistEntity?>(null) }
+    var exporting by remember { mutableStateOf<PlaylistEntity?>(null) }
+    val tokens = queryTokens(query)
     val playlists = remember(all, query) {
-        val tokens = queryTokens(query)
         if (tokens.isEmpty()) all else all.filter { matchesAll(normalizeForSearch(it.name), tokens) }
     }
+    val smart = remember(query) {
+        if (tokens.isEmpty()) SmartKind.entries else SmartKind.entries.filter { matchesAll(normalizeForSearch(it.label), tokens) }
+    }
+    val showStatsRow = tokens.isEmpty() || matchesAll("listening stats", tokens)
+
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importPlaylist(uri, toast)
+    }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/x-mpegurl")) { uri ->
+        val p = exporting
+        exporting = null
+        if (uri != null && p != null) vm.exportPlaylist(p.id, uri, toast)
+    }
+
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            SearchField(query, onQuery, "Search ${all.size} playlists", Modifier.weight(1f))
+            SearchField(query, onQuery, "Search playlists", Modifier.weight(1f))
             AppButton(onClick = { creating = true }, Modifier.padding(start = 8.dp)) { Text("+ New") }
         }
-        if (all.isEmpty()) Text("No playlists yet. Tap + New, or use a song's menu → Add to playlist.", Modifier.padding(16.dp))
-        else if (playlists.isEmpty()) NoMatches()
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppButton(onClick = {
+                importLauncher.launch(arrayOf("audio/x-mpegurl", "audio/mpegurl", "application/x-mpegurl", "application/vnd.apple.mpegurl", "text/*", "*/*"))
+            }) { Text("Import M3U…") }
+        }
+        if (all.isEmpty() && tokens.isEmpty()) Text("No playlists yet. Tap + New, import an M3U, or use a song's menu → Add to playlist.", Modifier.padding(16.dp))
         LazyColumn(Modifier.weight(1f)) {
+            items(smart, key = { "smart-" + it.name }) { k ->
+                ListItem(
+                    headlineContent = { Text(k.label) },
+                    supportingContent = { Text(k.blurb, maxLines = 1) },
+                    leadingContent = { Icon(Icons.Filled.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary) },
+                    colors = rowColors(),
+                    modifier = Modifier.clickable { onSmart(k) },
+                )
+            }
+            if (showStatsRow) item(key = "stats") {
+                ListItem(
+                    headlineContent = { Text("Listening stats") },
+                    supportingContent = { Text("Totals, last 14 days, top songs, artists and albums", maxLines = 1) },
+                    leadingContent = { Icon(Icons.Filled.BarChart, null, tint = MaterialTheme.colorScheme.primary) },
+                    colors = rowColors(),
+                    modifier = Modifier.clickable { onStats() },
+                )
+            }
+            if (all.isNotEmpty() && playlists.isEmpty()) item(key = "nomatch") { NoMatches() }
             items(playlists, key = { it.id }) { p ->
                 ListItem(
                     headlineContent = { Text(p.name) },
-                    trailingContent = { IconButton(onClick = { deleting = p }) { Icon(Icons.Filled.Delete, "Delete playlist") } },
+                    leadingContent = { Icon(Icons.AutoMirrored.Filled.QueueMusic, null) },
+                    trailingContent = {
+                        Row {
+                            IconButton(onClick = { exporting = p; exportLauncher.launch(p.name.replace('/', '-') + ".m3u") }) {
+                                Icon(Icons.Filled.FileUpload, "Export as M3U")
+                            }
+                            IconButton(onClick = { deleting = p }) { Icon(Icons.Filled.Delete, "Delete playlist") }
+                        }
+                    },
                     colors = rowColors(),
                     modifier = Modifier.clickable { onOpen(p) },
                 )
@@ -483,6 +547,7 @@ private fun DetailScreen(
         Kind.Folder -> remember(songs, detail) {
             songs.filter { it.folder == detail.key }.sortedBy { it.path.lowercase() }
         }
+        Kind.Smart -> remember(songs, stats, detail) { smartList(SmartKind.valueOf(detail.key), songs, stats) }
         Kind.Playlist -> {
             val entries by remember(detail) { vm.playlistEntries(detail.key.toLong()) }.collectAsState(emptyList())
             val present = entries.filter { it.song != null }
