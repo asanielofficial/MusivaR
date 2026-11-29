@@ -221,3 +221,43 @@ private fun EditorBody(
 private fun Field(label: String, value: String, onChange: (String) -> Unit) {
     AppTextField(value, onChange, label)
 }
+
+/** Sets the same artist and/or album on many files at once. A blank field leaves that tag alone. */
+@Composable
+fun BatchTagDialog(
+    count: Int,
+    onApply: (artist: String?, album: String?, done: (String) -> Unit) -> Unit,
+    onDismiss: () -> Unit,
+    toast: (String) -> Unit,
+) {
+    var artist by remember { mutableStateOf("") }
+    var album by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val allowed = remember { canWriteFiles() }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("Edit $count songs") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!allowed) {
+                    Text("Tag writing needs \"All files access\". Open Edit tags on a single song once to grant it.")
+                } else {
+                    Text("Leave a field blank to keep each song's own value.")
+                    AppTextField(artist, { artist = it }, "Artist")
+                    AppTextField(album, { album = it }, "Album")
+                    Text("Play history follows a song's title and artist, so changing the artist moves its history with it.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            AppButton(
+                onClick = {
+                    busy = true
+                    onApply(artist.trim().ifEmpty { null }, album.trim().ifEmpty { null }) { msg -> toast(msg); onDismiss() }
+                },
+                enabled = allowed && !busy && (artist.isNotBlank() || album.isNotBlank()),
+            ) { Text(if (busy) "Saving…" else "Apply") }
+        },
+        dismissButton = { AppButton(onClick = { if (!busy) onDismiss() }, tonal = true) { Text("Cancel") } },
+    )
+}

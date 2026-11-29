@@ -1,0 +1,111 @@
+package com.varispeed.player.ui
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.varispeed.player.app
+import com.varispeed.player.audio.EQ_FREQS
+import com.varispeed.player.data.AppSettings
+import kotlin.math.roundToInt
+
+private class EqPreset(val name: String, val gains: IntArray, val bass: Int)
+
+private val EQ_PRESETS = listOf(
+    EqPreset("Flat", intArrayOf(0, 0, 0, 0, 0), 0),
+    EqPreset("Bass boost", intArrayOf(4, 2, 0, 0, 0), 5),
+    EqPreset("Treble", intArrayOf(0, 0, 0, 3, 5), 0),
+    EqPreset("Vocal", intArrayOf(-2, 0, 3, 3, 0), 0),
+    EqPreset("Rock", intArrayOf(4, 2, -2, 2, 4), 0),
+    EqPreset("Loudness", intArrayOf(5, 1, -1, 2, 5), 3),
+)
+
+private class ReverbPreset(val name: String, val mix: Int, val size: Int, val decay: Int, val damp: Int, val pre: Int)
+
+private val REVERB_PRESETS = listOf(
+    ReverbPreset("Room", 18, 30, 40, 50, 5),
+    ReverbPreset("Plate", 22, 45, 60, 15, 0),
+    ReverbPreset("Hall", 25, 60, 65, 40, 20),
+    ReverbPreset("Cathedral", 30, 90, 85, 30, 35),
+)
+
+private fun freqLabel(hz: Int) = if (hz >= 1000) "${(hz / 1000.0 * 10).roundToInt() / 10.0} kHz" else "$hz Hz"
+
+@Composable
+private fun FxSlider(label: String, value: Int, range: IntRange, unit: String, onChange: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.width(76.dp), style = MaterialTheme.typography.bodySmall)
+        AppSlider(
+            value = value.toFloat(),
+            onValueChange = { onChange(it.roundToInt()) },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            (if (value > 0 && range.first < 0) "+" else "") + "$value$unit",
+            Modifier.width(60.dp), style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+private fun push(settings: AppSettings, app: com.varispeed.player.VarispeedApp) = app.effects.load(settings)
+
+@Composable
+fun EffectsTab() {
+    val app = LocalContext.current.app
+    val s = app.settings
+    val upd = { push(s, app) }
+
+    Section("Equalizer") {
+        ToggleRow("Equalizer", s.eqOn, { s.eqOn = it; upd() }, "Applies after varispeed, so it acts on the shifted sound.")
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            EQ_PRESETS.forEach { p ->
+                AppChoice(p.name, false, {
+                    s.eq0 = p.gains[0]; s.eq1 = p.gains[1]; s.eq2 = p.gains[2]; s.eq3 = p.gains[3]; s.eq4 = p.gains[4]
+                    s.bassDb = p.bass; s.eqOn = p.name != "Flat" || s.bassDb != 0; upd()
+                })
+            }
+        }
+        val vals = listOf(s.eq0, s.eq1, s.eq2, s.eq3, s.eq4)
+        for (i in 0 until 5) {
+            FxSlider(freqLabel(EQ_FREQS[i]), vals[i], -12..12, " dB") { v ->
+                when (i) { 0 -> s.eq0 = v; 1 -> s.eq1 = v; 2 -> s.eq2 = v; 3 -> s.eq3 = v; else -> s.eq4 = v }
+                if (!s.eqOn) s.eqOn = true
+                upd()
+            }
+        }
+    }
+    Section("Bass boost") {
+        FxSlider("Bass", s.bassDb, 0..12, " dB") { s.bassDb = it; upd() }
+        Text("A low shelf under 110 Hz. Works even when the equalizer is off.", style = MaterialTheme.typography.bodySmall)
+    }
+    Section("Reverb") {
+        ToggleRow("Reverb", s.reverbOn, { s.reverbOn = it; upd() })
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            REVERB_PRESETS.forEach { p ->
+                AppChoice(p.name, false, {
+                    s.revMix = p.mix; s.revSize = p.size; s.revDecay = p.decay; s.revDamp = p.damp; s.revPre = p.pre
+                    s.reverbOn = true; upd()
+                })
+            }
+        }
+        FxSlider("Mix", s.revMix, 0..100, "%") { s.revMix = it; upd() }
+        FxSlider("Room size", s.revSize, 0..100, "%") { s.revSize = it; upd() }
+        FxSlider("Decay", s.revDecay, 0..100, "%") { s.revDecay = it; upd() }
+        FxSlider("Damping", s.revDamp, 0..100, "%") { s.revDamp = it; upd() }
+        FxSlider("Pre-delay", s.revPre, 0..100, " ms") { s.revPre = it; upd() }
+        Text(
+            "Room size and pre-delay briefly clear the reverb tail when changed. Effects use some extra CPU.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}

@@ -8,10 +8,13 @@ import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.varispeed.player.audio.VarispeedAudioProcessor
+import com.varispeed.player.audio.EffectsParams
+import com.varispeed.player.audio.EffectsProcessor
 import com.varispeed.player.audio.VarispeedChain
 import com.varispeed.player.audio.VarispeedRenderersFactory
 import com.varispeed.player.data.AppDatabase
 import com.varispeed.player.data.AppSettings
+import com.varispeed.player.data.Favorites
 import com.varispeed.player.data.PlayLog
 import com.varispeed.player.playback.Crossfader
 import com.varispeed.player.playback.SleepTimer
@@ -37,11 +40,14 @@ class VarispeedApp : Application() {
     val prefs: SharedPreferences by lazy { getSharedPreferences("varispeed", MODE_PRIVATE) }
     val settings: AppSettings by lazy { AppSettings(prefs) }
     val playLog: PlayLog by lazy { PlayLog(this) }
+    val favorites: Favorites by lazy { Favorites(prefs) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     /** Must first be touched on the main thread. */
+    val effects: EffectsParams by lazy { EffectsParams().also { it.load(settings) } }
+
     val player: ExoPlayer by lazy {
-        val chain = VarispeedChain(VarispeedAudioProcessor())
+        val chain = VarispeedChain(VarispeedAudioProcessor(), EffectsProcessor(effects))
         ExoPlayer.Builder(this, VarispeedRenderersFactory(this, chain))
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -70,7 +76,7 @@ class VarispeedApp : Application() {
             main = player, mixer = volumeMixer, settings = settings, scope = scope,
             sleepWaitsForSongEnd = { sleepTimer.endOfSong },
             newPlayer = {
-                val chain = VarispeedChain(VarispeedAudioProcessor())
+                val chain = VarispeedChain(VarispeedAudioProcessor(), EffectsProcessor(effects))
                 ExoPlayer.Builder(this, VarispeedRenderersFactory(this, chain))
                     .setAudioAttributes(
                         AudioAttributes.Builder()

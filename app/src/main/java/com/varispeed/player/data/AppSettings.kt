@@ -58,6 +58,21 @@ class AppSettings(prefs: SharedPreferences) {
     /** Crossfade length between songs in seconds; 0 = off (plain gapless). */
     var crossfadeSeconds by PrefInt(prefs, "s_crossfade", 0)
 
+    /** Equalizer (five bands, dB), bass shelf and reverb. Percent values are 0..100. */
+    var eqOn by PrefBool(prefs, "fx_eq_on", false)
+    var eq0 by PrefInt(prefs, "fx_eq0", 0)
+    var eq1 by PrefInt(prefs, "fx_eq1", 0)
+    var eq2 by PrefInt(prefs, "fx_eq2", 0)
+    var eq3 by PrefInt(prefs, "fx_eq3", 0)
+    var eq4 by PrefInt(prefs, "fx_eq4", 0)
+    var bassDb by PrefInt(prefs, "fx_bass", 0)
+    var reverbOn by PrefBool(prefs, "fx_rev_on", false)
+    var revMix by PrefInt(prefs, "fx_rev_mix", 20)
+    var revSize by PrefInt(prefs, "fx_rev_size", 50)
+    var revDecay by PrefInt(prefs, "fx_rev_decay", 50)
+    var revDamp by PrefInt(prefs, "fx_rev_damp", 50)
+    var revPre by PrefInt(prefs, "fx_rev_pre", 10)
+
     /** Minutes the sleep timer dialog starts with. */
     var sleepMinutes by PrefInt(prefs, "s_sleep_min", 30)
 }

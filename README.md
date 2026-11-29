@@ -70,3 +70,13 @@ Backups: v2 files use the new key; v1 backups (paths) are still importable.
 - **Crossfade** – Settings → Playback → Song transitions (Off, 2–12 s). Off by default. Only automatic song changes crossfade; skip, seek and repeat-one never do. A second short-lived player plays the tail of the old song while the main player fades the next one in. Any problem cancels the fade and falls back to a normal song change.
 - **Sleep timer** – fade and hard-stop options (Settings → Playback); its volume now goes through a shared mixer so it combines with crossfade. "End of song" mode doesn't crossfade.
 - **Home-screen widget** – "MusivaR" widget: title, artist, previous / play-pause / next. Tap the text to open the app.
+
+## Update 4
+
+- **Effects** (Settings → Effects): 5-band equalizer with presets, bass boost (low shelf) and a Freeverb-style reverb (mix, room size, decay, damping, pre-delay, presets). They run after the varispeed stage on both players, so crossfades keep the effects. Everything is off by default and passes audio through untouched when off.
+- **Favorites**: heart in Now playing and a menu item on every song; "Favorites" smart list under Playlists. Stored by title+artist like play history, and included in backups.
+- **Multi-select**: long-press a song (or menu → Select), tap to add more. Bar: Next, Queue, ♥, Tags, All, ✕.
+- **Batch tag editing**: set artist and/or album on all selected songs; history and favorites follow an artist change.
+- **Duplicates** smart list: songs sharing a title and artist, with file paths shown.
+- **Notification**: album cover on the lock screen / notification.
+- **Startup**: the song list is cached and shown immediately while the library re-scans.

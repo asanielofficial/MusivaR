@@ -60,6 +60,7 @@ data class Song(
                     .setTitle(title)
                     .setArtist(artist)
                     .setAlbumTitle(album)
+                    .setArtworkUri(Uri.parse("content://media/external/audio/albumart/$albumId")) // notification / lock screen cover
                     .setExtras(android.os.Bundle().apply { putString(EXTRA_STATS_KEY, statsKey) })
                     .build()
             )

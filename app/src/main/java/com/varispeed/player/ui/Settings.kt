@@ -53,7 +53,7 @@ private val SWATCHES = listOf(
     0xFF4CD08A, 0xFF2FC4D8, 0xFF3A8DFF, 0xFFE5E5EA,
 ).map { it.toInt() }
 
-private val TABS = listOf("Appearance", "Playback", "Library", "Backup", "About")
+private val TABS = listOf("Appearance", "Playback", "Effects", "Library", "Backup", "About")
 
 @Composable
 fun SettingsScreen(
@@ -84,8 +84,9 @@ fun SettingsScreen(
                     when (tab) {
                         0 -> AppearanceTab(store)
                         1 -> PlaybackTab()
-                        2 -> LibraryTab(songCount, onRescan)
-                        3 -> BackupTab(onExport, onImport)
+                        2 -> EffectsTab()
+                        3 -> LibraryTab(songCount, onRescan)
+                        4 -> BackupTab(onExport, onImport)
                         else -> AboutTab()
                     }
                     Spacer(Modifier.height(24.dp))

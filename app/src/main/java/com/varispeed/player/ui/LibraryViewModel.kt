@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.varispeed.player.app
 import com.varispeed.player.data.Backup
+import com.varispeed.player.data.LibraryCache
 import com.varispeed.player.data.MediaStoreLoader
 import com.varispeed.player.data.PlaylistEntity
 import com.varispeed.player.data.PlaylistIo
@@ -48,6 +49,14 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         songs.map { list -> list.associateBy { it.path } }
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
+    init {
+        // Show the last known library right away; refresh() replaces it with the real one a moment later.
+        viewModelScope.launch {
+            val cached = withContext(Dispatchers.IO) { LibraryCache.read(getApplication<Application>()) }
+            if (cached != null && songs.value.isEmpty()) songs.value = cached
+        }
+    }
+
     fun refresh() {
         viewModelScope.launch {
             loading.value = true
@@ -55,6 +64,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             runCatching { StatsKeys.migrateLegacy(db, loaded) }
             songs.value = loaded
             loading.value = false
+            withContext(Dispatchers.IO) { LibraryCache.write(getApplication<Application>(), loaded) }
         }
     }
 
@@ -136,7 +146,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun exportBackup(uri: android.net.Uri, onDone: (String) -> Unit) {
         viewModelScope.launch {
             val msg = runCatching {
-                withContext(Dispatchers.IO) { Backup.export(getApplication<Application>().contentResolver, uri, db, getApplication<Application>().app.playLog) }
+                withContext(Dispatchers.IO) { Backup.export(getApplication<Application>().contentResolver, uri, db, getApplication<Application>().app.playLog, getApplication<Application>().app.favorites) }
                 "Backup saved"
             }.getOrElse { "Export failed: ${it.message}" }
             onDone(msg)
@@ -147,11 +157,48 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val msg = runCatching {
                 val (s, p) = withContext(Dispatchers.IO) {
-                    Backup.import(getApplication<Application>().contentResolver, uri, db, songs.value, getApplication<Application>().app.playLog)
+                    Backup.import(getApplication<Application>().contentResolver, uri, db, songs.value, getApplication<Application>().app.playLog, getApplication<Application>().app.favorites)
                 }
                 "Imported stats for $s songs and $p new playlists"
             }.getOrElse { "Import failed: ${it.message}" }
             onDone(msg)
+        }
+    }
+
+    /** Sets [artist] and/or [album] (null = keep) on every song, carrying play history along when the artist changes. */
+    fun saveTagsBatch(list: List<Song>, artist: String?, album: String?, onDone: (String) -> Unit) {
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val written = mutableListOf<Song>()
+            val problems = mutableListOf<String>()
+            withContext(Dispatchers.IO) {
+                for (s in list) {
+                    val edit = TagEdit().apply { this.artist = artist; this.album = album }
+                    runCatching { AudioTags.write(File(s.path), edit) }
+                        .onSuccess { written += s }
+                        .onFailure { problems += "${s.title}: ${it.message ?: it.javaClass.simpleName}" }
+                }
+            }
+            if (artist != null) {
+                val writtenPaths = written.map { it.path }.toSet()
+                for (s in written) {
+                    val newKey = statsKeyOf(s.title, artist)
+                    if (newKey == s.statsKey) continue
+                    val sharedElsewhere = songs.value.any { it.path !in writtenPaths && it.statsKey == s.statsKey }
+                    runCatching { StatsKeys.carryOver(db, s.statsKey, newKey, move = !sharedElsewhere) }
+                    ctx.app.favorites.let { f -> if (f.isFav(s.statsKey)) { f.set(newKey, true); if (!sharedElsewhere) f.set(s.statsKey, false) } }
+                }
+            }
+            if (written.isEmpty()) {
+                onDone("Could not save: " + problems.take(3).joinToString("; "))
+                return@launch
+            }
+            val remaining = java.util.concurrent.atomic.AtomicInteger(written.size)
+            android.media.MediaScannerConnection.scanFile(ctx, written.map { it.path }.toTypedArray(), null) { _, _ ->
+                if (remaining.decrementAndGet() == 0) viewModelScope.launch { ArtCache.invalidate(); refresh() }
+            }
+            val msg = "Saved ${written.size} file" + (if (written.size == 1) "" else "s")
+            onDone(if (problems.isEmpty()) msg else "$msg. Failed: " + problems.take(3).joinToString("; "))
         }
     }
 

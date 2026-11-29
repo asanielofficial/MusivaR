@@ -24,6 +24,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Bedtime
+import com.varispeed.player.data.EXTRA_STATS_KEY
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
@@ -136,6 +138,18 @@ fun NowPlaying(ui: PlayerUi, tracker: PlaybackTracker, onSaveQueue: (String) -> 
                 ProvideTitleColors {
                     TitleIconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, "Close") }
                     Text("Now playing", Modifier.weight(1f), style = titleTextStyle().copy(fontSize = 18.sp))
+                    val favKey = remember(ui.currentIndex, ui.queueVersion) {
+                        player.currentMediaItem?.mediaMetadata?.extras?.getString(EXTRA_STATS_KEY)
+                    }
+                    if (favKey != null) {
+                        val fav = favKey in app.favorites.keys
+                        TitleIconButton(onClick = { app.favorites.toggle(favKey) }) {
+                            Icon(
+                                Icons.Filled.Favorite, if (fav) "Remove from favorites" else "Add to favorites",
+                                tint = if (fav) Color(0xFFFF5C7A) else LocalContentColor.current.copy(alpha = 0.45f),
+                            )
+                        }
+                    }
                     TitleIconButton(onClick = { showSleep = true }) { Icon(Icons.Filled.Bedtime, "Sleep timer") }
                     TitleIconButton(onClick = { showQueue = true }) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "Queue") }
                 }

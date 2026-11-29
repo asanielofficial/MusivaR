@@ -14,9 +14,12 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
  * value is ignored because pitch always follows speed.
  */
 @UnstableApi
-class VarispeedChain(val processor: VarispeedAudioProcessor) : DefaultAudioSink.AudioProcessorChain {
+class VarispeedChain(
+    val processor: VarispeedAudioProcessor,
+    private val effects: AudioProcessor? = null,
+) : DefaultAudioSink.AudioProcessorChain {
 
-    override fun getAudioProcessors(): Array<AudioProcessor> = arrayOf(processor)
+    override fun getAudioProcessors(): Array<AudioProcessor> = if (effects == null) arrayOf(processor) else arrayOf(processor, effects)
 
     override fun applyPlaybackParameters(playbackParameters: PlaybackParameters): PlaybackParameters {
         val r = processor.setRate(playbackParameters.speed.toDouble())

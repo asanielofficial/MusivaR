@@ -5,7 +5,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -96,6 +101,7 @@ class SongActions(
     val enqueue: (Song) -> Unit,
     val addToPlaylist: (Song) -> Unit,
     val editTags: (Song) -> Unit,
+    val batchTags: (List<Song>) -> Unit,
 )
 
 private data class Group(val key: String, val title: String, val subtitle: String, val art: Song?) {
@@ -139,6 +145,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
     var showStats by remember { mutableStateOf(false) }
     var pickFor by remember { mutableStateOf<Song?>(null) }
     var editing by remember { mutableStateOf<Song?>(null) }
+    var batch by remember { mutableStateOf<List<Song>?>(null) }
     // One search box per tab; each keeps its text when you switch tabs.
     var albumQuery by rememberSaveable { mutableStateOf("") }
     var artistQuery by rememberSaveable { mutableStateOf("") }
@@ -175,6 +182,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
             },
             addToPlaylist = { pickFor = it },
             editTags = { editing = it },
+            batchTags = { batch = it },
         )
     }
 
@@ -302,6 +310,15 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                     toast("Saved \"$name\" (${paths.size} songs)")
                 },
             ) { showPlayer = false }
+        }
+
+        batch?.let { list ->
+            BatchTagDialog(
+                count = list.size,
+                onApply = { artist, album, done -> vm.saveTagsBatch(list, artist, album, done) },
+                onDismiss = { batch = null },
+                toast = toast,
+            )
         }
 
         editing?.let { song ->
@@ -537,6 +554,7 @@ private fun DetailScreen(
     player: Player,
 ) {
     var removeFromBase: ((Int) -> Unit)? = null
+    val favs = LocalContext.current.app.favorites.keys
     val base: List<Song> = when (detail.kind) {
         Kind.Album -> remember(songs, detail) {
             songs.filter { it.albumId.toString() == detail.key }.sortedWith(compareBy({ it.trackNo }, { it.title.lowercase() }))
@@ -547,7 +565,7 @@ private fun DetailScreen(
         Kind.Folder -> remember(songs, detail) {
             songs.filter { it.folder == detail.key }.sortedBy { it.path.lowercase() }
         }
-        Kind.Smart -> remember(songs, stats, detail) { smartList(SmartKind.valueOf(detail.key), songs, stats) }
+        Kind.Smart -> remember(songs, stats, detail, favs) { smartList(SmartKind.valueOf(detail.key), songs, stats, favs) }
         Kind.Playlist -> {
             val entries by remember(detail) { vm.playlistEntries(detail.key.toLong()) }.collectAsState(emptyList())
             val present = entries.filter { it.song != null }
@@ -587,13 +605,14 @@ private fun DetailScreen(
             SearchField(query, { query = it }, "Search in ${detail.title}", Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp))
         }
         if (list.isEmpty() && query.isNotEmpty()) NoMatches()
-        SongList(list, stats, actions, Modifier.weight(1f), resetKey = query, onPlay = { i -> playList(list, i) }, onRemove = removeAction)
+        SongList(list, stats, actions, Modifier.weight(1f), resetKey = query, showPath = detail.kind == Kind.Smart && detail.key == SmartKind.Duplicates.name, onPlay = { i -> playList(list, i) }, onRemove = removeAction)
     }
 }
 
 /**
  * [indexKey] enables the A–Z strip: pass the field the list is sorted by (the list must already be sorted by it).
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun SongList(
     songs: List<Song>,
@@ -605,11 +624,18 @@ fun SongList(
     resetKey: Any? = null,
     /** Extra rows shown above the songs (the folder tree uses this for subfolders). */
     headerContent: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null,
+    /** Show each file's folder under the title (used by the duplicate finder). */
+    showPath: Boolean = false,
     onPlay: (Int) -> Unit,
     onRemove: ((Int) -> Unit)? = null,
 ) {
     val state = rememberLazyListState()
     val settings = LocalContext.current.app.settings
+    val favorites = LocalContext.current.app.favorites
+    val luna = LocalLuna.current
+    // Long-press a row to start selecting; tapping then toggles rows. Indices refer to [songs].
+    var selected by remember(songs) { mutableStateOf(setOf<Int>()) }
+    val selecting = selected.isNotEmpty()
     LaunchedEffect(resetKey) { state.scrollToItem(0) }
     val scope = rememberCoroutineScope()
     val showIndex = indexKey != null && songs.size > 40
@@ -620,7 +646,7 @@ fun SongList(
     Box(modifier) {
         LazyColumn(
             Modifier.fillMaxSize(), state = state,
-            contentPadding = PaddingValues(end = if (showIndex) 22.dp else 0.dp),
+            contentPadding = PaddingValues(end = if (showIndex) 22.dp else 0.dp, bottom = if (selecting) 64.dp else 0.dp),
         ) {
             headerContent?.invoke(this)
             itemsIndexed(songs, key = { i, s -> if (onRemove != null) "p$i" else "s${s.id}" }) { i, s ->
@@ -628,10 +654,18 @@ fun SongList(
                 var menu by remember { mutableStateOf(false) }
                 ListItem(
                     headlineContent = { Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    supportingContent = { Text("${s.artist} · ${s.album}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    supportingContent = {
+                        Column {
+                            Text("${s.artist} · ${s.album}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (showPath) Text(s.path, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+                        }
+                    },
                     leadingContent = if (settings.showArt) ({ ArtImage("alb${s.albumId}", s.uri, s.folder, settings.artSize.dp) }) else null,
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (s.statsKey in favorites.keys) {
+                                Icon(Icons.Filled.Favorite, "Favorite", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                            }
                             Column(horizontalAlignment = Alignment.End) {
                                 if (settings.showPlayCounts) {
                                     if (st != null && st.playCount > 0) Text("${st.playCount}×", style = MaterialTheme.typography.labelSmall)
@@ -644,7 +678,12 @@ fun SongList(
                                     DropdownMenuItem(text = { Text("Play next") }, onClick = { menu = false; actions.playNext(s) })
                                     DropdownMenuItem(text = { Text("Add to queue") }, onClick = { menu = false; actions.enqueue(s) })
                                     DropdownMenuItem(text = { Text("Add to playlist…") }, onClick = { menu = false; actions.addToPlaylist(s) })
+                                    DropdownMenuItem(
+                                        text = { Text(if (s.statsKey in favorites.keys) "Remove from favorites" else "Add to favorites") },
+                                        onClick = { menu = false; favorites.toggle(s.statsKey) },
+                                    )
                                     DropdownMenuItem(text = { Text("Edit tags…") }, onClick = { menu = false; actions.editTags(s) })
+                                    DropdownMenuItem(text = { Text("Select") }, onClick = { menu = false; selected = selected + i })
                                     if (onRemove != null) {
                                         DropdownMenuItem(text = { Text("Remove from playlist") }, onClick = { menu = false; onRemove(i) })
                                     }
@@ -653,8 +692,37 @@ fun SongList(
                         }
                     },
                     colors = rowColors(),
-                    modifier = Modifier.clickable { onPlay(i) },
+                    modifier = Modifier
+                        .background(if (i in selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else Color.Transparent)
+                        .combinedClickable(
+                            onClick = { if (selecting) selected = if (i in selected) selected - i else selected + i else onPlay(i) },
+                            onLongClick = { selected = if (i in selected) selected - i else selected + i },
+                        ),
                 )
+            }
+        }
+        if (selecting) {
+            val chosen = selected.sorted().mapNotNull { songs.getOrNull(it) }
+            Row(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .then(if (luna.enabled) Modifier.raisedPanel() else Modifier.background(MaterialTheme.colorScheme.surfaceVariant))
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                val pad = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                Text("${chosen.size}", Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.titleSmall)
+                AppButton({ chosen.reversed().forEach(actions.playNext); selected = emptySet() }, contentPadding = pad) { Text("Next", maxLines = 1) }
+                AppButton({ chosen.forEach(actions.enqueue); selected = emptySet() }, contentPadding = pad) { Text("Queue", maxLines = 1) }
+                AppButton({
+                    val allFav = chosen.all { it.statsKey in favorites.keys }
+                    favorites.setMany(chosen.map { it.statsKey }, !allFav)
+                    selected = emptySet()
+                }, contentPadding = pad) { Text("♥", maxLines = 1) }
+                AppButton({ actions.batchTags(chosen); selected = emptySet() }, contentPadding = pad) { Text("Tags", maxLines = 1) }
+                Spacer(Modifier.weight(1f))
+                AppButton({ selected = if (selected.size < songs.size) songs.indices.toSet() else emptySet() }, contentPadding = pad) { Text("All", maxLines = 1) }
+                AppButton({ selected = emptySet() }, tonal = true, contentPadding = pad) { Text("✕", maxLines = 1) }
             }
         }
         if (showIndex) {
