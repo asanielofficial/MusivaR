@@ -720,7 +720,7 @@ fun SongList(
                     },
                     colors = rowColors(),
                     modifier = Modifier
-                        .background(if (i in selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else Color.Transparent)
+                        .background(if (i in selected) luna.p.selection.copy(alpha = 0.35f) else Color.Transparent)
                         .combinedClickable(
                             onClick = { if (selecting) selected = if (i in selected) selected - i else selected + i else onPlay(i) },
                             onLongClick = { selected = if (i in selected) selected - i else selected + i },

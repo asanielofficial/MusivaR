@@ -13,6 +13,9 @@ import com.varispeed.player.R
 import com.varispeed.player.app
 import com.varispeed.player.playback.PlaybackService
 import com.varispeed.player.ui.MainActivity
+import com.varispeed.player.ui.Palettes
+import com.varispeed.player.ui.ThemeMode
+import androidx.compose.ui.graphics.toArgb
 
 private const val ACTION_PREV = "com.varispeed.player.widget.PREV"
 private const val ACTION_PLAY = "com.varispeed.player.widget.PLAY"
@@ -28,6 +31,13 @@ private fun action(ctx: Context, a: String, code: Int): PendingIntent =
 @UnstableApi
 internal fun buildWidgetViews(ctx: Context, player: Player?): RemoteViews {
     val v = RemoteViews(ctx.packageName, R.layout.widget_player)
+    // Colours come from the current theme: `face` background, `text` for the title and glyphs, `shadow`-tone artist line.
+    val th = ctx.app.themeStore.theme
+    val pal = Palettes.of(th.style.id, th.mode == ThemeMode.Dark)
+    v.setInt(R.id.widget_root, "setBackgroundColor", pal.face.toArgb())
+    v.setTextColor(R.id.widget_title, pal.text.toArgb())
+    v.setTextColor(R.id.widget_artist, pal.text.copy(alpha = 0.75f).toArgb())
+    for (id in intArrayOf(R.id.widget_prev, R.id.widget_play, R.id.widget_next)) v.setInt(id, "setColorFilter", pal.text.toArgb())
     val item = player?.currentMediaItem
     val md = item?.mediaMetadata
     v.setTextViewText(R.id.widget_title, md?.title?.toString() ?: "MusivaR")

@@ -48,11 +48,6 @@ import android.os.Environment
 import android.provider.Settings as AndroidSettings
 import androidx.compose.material3.HorizontalDivider
 
-private val SWATCHES = listOf(
-    0xFF6C8CFF, 0xFFB48CFF, 0xFFFF6B9A, 0xFFFF7A59, 0xFFFFB340,
-    0xFF4CD08A, 0xFF2FC4D8, 0xFF3A8DFF, 0xFFE5E5EA,
-).map { it.toInt() }
-
 private val TABS = listOf("Appearance", "Playback", "Effects", "Library", "Backup", "About")
 
 @Composable
@@ -100,84 +95,18 @@ fun SettingsScreen(
 private fun AppearanceTab(store: ThemeStore) {
     val t = store.theme
     val settings = LocalContext.current.app.settings
+    val app = LocalContext.current.app
     Section("Theme") {
-        ChipRow(ThemeMode.entries, t.mode, { it.label }) { store.update(t.copy(mode = it)) }
-        ChipRow(ThemeStyle.entries, t.style, { it.label }) { store.update(t.copy(style = it)) }
-        if (t.style == ThemeStyle.MaterialYou) {
-            Text(
-                "Colors come from your wallpaper (Android 12 and newer). Pick Classic or Luna to choose your own accent.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
+        Text("Mode", style = MaterialTheme.typography.bodyMedium)
+        ChipRow(ThemeMode.entries, t.mode, { it.label }) { store.update(t.copy(mode = it)); app.widgetUpdater.refresh() }
+        Text("Theme", style = MaterialTheme.typography.bodyMedium)
+        ChipRow(ThemeStyle.entries, t.style, { it.label }) { store.update(t.copy(style = it)); app.widgetUpdater.refresh() }
+        Text(
+            "Each theme has a light and a dark version. The choice applies everywhere at once, including the home-screen widget.",
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
-
-    if (t.style == ThemeStyle.Aero) {
-        Section("Luna palette") {
-            ChipRow(Backdrop.entries, t.backdrop, { it.label }) { store.update(t.copy(backdrop = it)) }
-            Text(
-                "Windows XP style: beveled panels, gradient buttons, blue title bar. Dark mode switches to a charcoal version.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-    }
-
-    if (t.style == ThemeStyle.Aero) {
-        Section("Luna look") {
-            Text("Panel and button color", style = MaterialTheme.typography.bodyMedium)
-            ChipRow(Tone.entries, t.tone, { it.label }) { store.update(t.copy(tone = it)) }
-            Text(
-                "Match palette tints the grays toward the title bar color, Match accent toward your accent. " +
-                    "Classic beige is the original XP look.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Text("Bevel", style = MaterialTheme.typography.bodyMedium)
-            ChipRow(listOf(0, 1, 2), t.bevel, { BEVELS[it] }) { store.update(t.copy(bevel = it)) }
-            Text("Corners", style = MaterialTheme.typography.bodyMedium)
-            ChipRow(listOf(0, 1, 2), t.rounding, { CORNERS[it] }) { store.update(t.copy(rounding = it)) }
-            ToggleRow("Glossy title and tab bars", t.gloss, { store.update(t.copy(gloss = it)) })
-        }
-    }
-
-    if (t.style == ThemeStyle.Classic) {
-        Section("Dark mode") {
-            ToggleRow("True black background", t.amoled, { store.update(t.copy(amoled = it)) }, "Saves power on OLED screens. Dark mode only.")
-        }
-    }
-
-    if (t.style != ThemeStyle.MaterialYou) {
-        Section("Accent color") {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SWATCHES.forEach { c ->
-                    val selected = t.accent == c
-                    Box(
-                        Modifier.size(38.dp).clip(CircleShape).background(Color(c))
-                            .border(
-                                if (selected) 3.dp else 1.dp,
-                                if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
-                                CircleShape,
-                            )
-                            .clickable { store.update(t.copy(accent = c)) },
-                    )
-                }
-            }
-            var hex by remember(t.accent) { mutableStateOf("%06X".format(t.accent and 0xFFFFFF)) }
-            AppTextField(
-                value = hex,
-                onChange = { v ->
-                    val clean = v.trim().removePrefix("#").uppercase().take(6)
-                    hex = clean
-                    if (clean.length == 6 && clean.all { it in "0123456789ABCDEF" }) {
-                        store.update(t.copy(accent = (0xFF000000 or clean.toLong(16)).toInt()))
-                    }
-                },
-                label = "Hex color (RRGGBB)",
-            )
-            Text(
-                "If a color is too light or dark to read as text, the app shifts it just enough to stay readable.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-    }
+    Section("Preview") { ThemePreview() }
 
     Section("Layout") {
         ToggleRow("Labels on the tab bar", t.tabLabels, { store.update(t.copy(tabLabels = it)) }, "Off: icons only.")
@@ -198,8 +127,6 @@ private fun AppearanceTab(store: ThemeStore) {
     }
 }
 
-private val BEVELS = listOf("Flat", "Subtle", "Full")
-private val CORNERS = listOf("Square", "Slight", "Round")
 
 private val START_TABS = listOf("Songs", "Albums", "Artists", "Folders", "Playlists")
 
@@ -352,5 +279,28 @@ fun Section(title: String, content: @Composable () -> Unit) {
 private fun <T> ChipRow(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { o -> AppChoice(label(o), o == selected, { onSelect(o) }) }
+    }
+}
+
+/** A title bar, a list with one selected row and a button, drawn with the current theme. */
+@Composable
+private fun ThemePreview() {
+    val l = LocalLuna.current
+    Column(Modifier.fillMaxWidth().raisedPanel()) {
+        Row(Modifier.fillMaxWidth().titleBar().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            ProvideTitleColors { Text("Preview", style = MaterialTheme.typography.titleSmall.copy(color = l.p.titleText)) }
+        }
+        Column(Modifier.padding(8.dp)) {
+            Column(Modifier.fillMaxWidth().sunkenPanel()) {
+                Text("Selected song", Modifier.fillMaxWidth().background(l.p.selection).padding(8.dp), color = l.p.selectionText)
+                Text("Another song", Modifier.fillMaxWidth().padding(8.dp), color = l.p.text)
+                Text("A third song", Modifier.fillMaxWidth().padding(8.dp), color = l.p.text)
+            }
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppButton(onClick = {}) { Text("Button") }
+                AppButton(onClick = {}, tonal = true) { Text("Default") }
+                AppChoice("Chosen", true, {})
+            }
+        }
     }
 }

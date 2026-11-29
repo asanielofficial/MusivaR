@@ -3,51 +3,42 @@ package com.varispeed.player.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBarItemColors
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -62,19 +53,23 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
-// ---- Surfaces -------------------------------------------------------------------------------
+// Every component here reads colours by role from the palette tokens (THEMING.md section 2) and draws the two
+// primitives of section 6: edge(rect, sunken) and raised(rect, pressed). No colour literals live in this file.
+
+// ---- Primitives -------------------------------------------------------------------------------
 
 /** One 45-degree mitered ring, [t] px thick, [inset] px in from the edge. Whole pixels only, so no faint stray lines. */
 private fun DrawScope.ring(inset: Float, t: Float, topLeft: Color, bottomRight: Color) {
@@ -98,132 +93,123 @@ private fun DrawScope.ring(inset: Float, t: Float, topLeft: Color, bottomRight: 
     poly(bottomRight, x1, y0, x1, y1, x1 - t, y1 - t, x1 - t, y0 + t)
 }
 
-/** Classic two-ring 3D edge, [px] pixels per ring. Raised: light top/left. Sunken: the reverse. */
-private fun DrawScope.drawBevel(l: Luna, raised: Boolean, rings: Int, px: Float) {
+/**
+ * The 3D edge. `bevel` uses two rings (raised: edge/dark then light/shadow; sunken: shadow/edge then dark/light).
+ * `luna` and `aero` use one outline: `border` when sunken, `shadow` when raised.
+ */
+private fun DrawScope.drawEdge(l: Luna, raised: Boolean, px: Float, rings: Int) {
+    val p = l.p
     val t = px.coerceAtLeast(1f)
-    if (l.rings <= 0) { // flat: one plain outline
-        ring(0f, t, l.edgeDark, l.edgeDark)
-        return
-    }
-    val outerHi: Color
-    val outerLo: Color
-    val innerHi: Color
-    val innerLo: Color
-    if (raised) {
-        outerHi = l.edgeLight; outerLo = l.edgeDark
-        innerHi = lerp(l.panel, l.edgeLight, 0.55f); innerLo = lerp(l.panel, l.edgeDark, 0.45f)
-        ring(0f, t, outerHi, outerLo)
-        if (rings > 1 && l.rings > 1) ring(t, t, innerHi, innerLo)
+    if (l.bevel) {
+        if (raised) {
+            ring(0f, t, p.edge, p.dark)
+            if (rings > 1) ring(t, t, p.light, p.shadow)
+        } else {
+            ring(0f, t, p.shadow, p.edge)
+            if (rings > 1) ring(t, t, p.dark, p.light)
+        }
     } else {
-        outerHi = lerp(l.panel, l.edgeDark, 0.55f); outerLo = l.edgeLight
-        innerHi = l.edgeDark; innerLo = lerp(l.panel, l.edgeLight, 0.5f)
-        ring(0f, t, outerHi, outerLo)
-        if (rings > 1 && l.rings > 1) ring(t, t, innerHi, innerLo)
+        val c = if (raised) p.shadow else p.border
+        ring(0f, t, c, c)
     }
 }
 
-/** Draws a 3D edge over the element (so children can't hide it). Each ring is one device pixel wide at 1dp or more. */
+/** Draws the edge over the element (so children can't hide it). Each ring is one device pixel wide at 1dp or more. */
 @Composable
 fun Modifier.bevelBorder(raised: Boolean, rings: Int = 2): Modifier {
     val l = LocalLuna.current
-    if (!l.enabled) return this
     return this.drawWithContent {
         drawContent()
-        drawBevel(l, raised, rings, kotlin.math.round(1.dp.toPx()))
+        drawEdge(l, raised, kotlin.math.round(1.dp.toPx()), rings)
     }
 }
 
-/** Flat window-face panel with a raised 3D edge. No-op outside Luna. */
+/**
+ * Raised surface: buttons and thumbs. bevel: `face` with a raised edge (pressed: sunken edge). luna and aero: a vertical
+ * gradient `buttonTop` to `buttonBottom` (aero with the glass split) and an outline; pressed or toggled swaps and darkens it.
+ */
+@Composable
+fun Modifier.raisedSurface(pressed: Boolean = false, shape: Shape? = null): Modifier {
+    val l = LocalLuna.current
+    val p = l.p
+    if (l.bevel) return this.background(p.face).bevelBorder(raised = !pressed)
+    val s = shape ?: RoundedCornerShape(l.radius)
+    val top = if (pressed) darker(p.buttonBottom, 0.08f) else p.buttonTop
+    val bottom = if (pressed) darker(p.buttonTop, 0.08f) else p.buttonBottom
+    val brush = if (l.style == ThemeStyle.Aero) {
+        Brush.verticalGradient(0f to top, 0.48f to darker(top, 0.03f), 0.52f to brighter(bottom, 0.05f), 1f to bottom)
+    } else {
+        Brush.verticalGradient(listOf(top, bottom))
+    }
+    val outline = when {
+        l.style == ThemeStyle.Aero -> p.dark
+        l.dark -> Fixed.lunaOutlineDark
+        else -> Fixed.lunaOutlineLight
+    }
+    return this.clip(s).background(brush).border(1.dp, outline, s)
+}
+
+/** Flat `face` panel with a raised edge: menus, dialogs, window frames. */
 @Composable
 fun Modifier.raisedPanel(shape: Shape = RectangleShape): Modifier {
     val l = LocalLuna.current
-    if (!l.enabled) return this
-    return this.clip(shape).background(l.panel).bevelBorder(raised = true)
+    return this.clip(shape).background(l.p.face).bevelBorder(raised = true)
 }
 
-/** White (or charcoal) list area with a sunken 3D edge. No-op outside Luna. */
+/** `window` area with a sunken edge: lists, fields, trees. */
 @Composable
 fun Modifier.sunkenPanel(shape: Shape = RectangleShape): Modifier {
     val l = LocalLuna.current
-    if (!l.enabled) return this
-    return this.clip(shape).background(l.list).bevelBorder(raised = false)
+    return this.clip(shape).background(l.p.window).bevelBorder(raised = false)
 }
 
 /**
- * The XP title bar: blue gradient, glossy upper half, a light line along the top and a dark line along the bottom.
- * Also used for the bottom tab bar ("taskbar"). No-op outside Luna.
+ * Title bar: `title1` to `title2`, left to right in bevel and top to bottom otherwise. Aero adds white over the top
+ * half (35% opacity, 8% in dark). Also used for the top bar of every screen.
  */
 @Composable
 fun Modifier.titleBar(): Modifier {
     val l = LocalLuna.current
-    if (!l.enabled || l.title.size < 4) return this
-    return this
-        .background(Brush.verticalGradient(0f to l.title[0], 0.12f to l.title[1], 0.55f to l.title[2], 1f to l.title[3]))
-        .drawBehind {
-            if (l.gloss) drawRect(
-                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.03f)), endY = size.height * 0.5f),
-                size = Size(size.width, size.height * 0.5f),
-            )
+    val p = l.p
+    val brush = if (l.bevel) Brush.horizontalGradient(listOf(p.title1, p.title2)) else Brush.verticalGradient(listOf(p.title1, p.title2))
+    var m = this.background(brush)
+    if (l.style == ThemeStyle.Aero) {
+        val a = if (l.dark) 0.08f else 0.35f
+        m = m.drawBehind {
+            drawRect(Fixed.white.copy(alpha = a), size = Size(size.width, size.height * 0.5f))
         }
-        .drawWithContent {
-            drawContent()
-            val px = kotlin.math.round(1.dp.toPx()).coerceAtLeast(1f)
-            drawRect(Color.White.copy(alpha = 0.55f), Offset.Zero, Size(size.width, px))
-            drawRect(Color.Black.copy(alpha = 0.40f), Offset(0f, size.height - px), Size(size.width, px))
-        }
+    }
+    return m
 }
 
-/** Full-screen backdrop: desktop gradient in Luna, plain background otherwise. */
+/** Full-screen backdrop: `face`. */
 @Composable
 fun AppBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val l = LocalLuna.current
-    val bg = if (l.enabled) Modifier.background(Brush.verticalGradient(l.desktop))
-    else Modifier.background(MaterialTheme.colorScheme.background)
     // Without this, text on a transparent Scaffold falls back to the root default (black), which is unreadable in dark mode.
-    Box(modifier.fillMaxSize().then(bg)) {
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) { content() }
+    Box(modifier.fillMaxSize().background(l.p.face)) {
+        CompositionLocalProvider(LocalContentColor provides l.p.text) { content() }
     }
 }
 
 @Composable
 fun rowColors() = androidx.compose.material3.ListItemDefaults.colors(containerColor = Color.Transparent)
 
-/** Text on a title bar: bold with a small shadow so it stays readable. */
+/** Text on a title bar: bold, `titleText`. */
 @Composable
-fun titleTextStyle(): TextStyle {
-    val l = LocalLuna.current
-    val base = MaterialTheme.typography.titleLarge
-    if (!l.enabled) return base
-    val shadow = if (l.titleText.luminance() > 0.5f) Color.Black.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.7f)
-    return base.copy(fontWeight = FontWeight.Bold, shadow = Shadow(shadow, Offset(1.5f, 1.5f), 2f))
-}
+fun titleTextStyle(): TextStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, color = LocalLuna.current.p.titleText)
 
-/** Makes text and icons inside a title bar use the title-bar color. */
+/** Makes text and icons inside a title bar use `titleText`. */
 @Composable
 fun ProvideTitleColors(content: @Composable () -> Unit) {
-    val l = LocalLuna.current
-    if (l.enabled) CompositionLocalProvider(LocalContentColor provides l.titleText, content = content) else content()
-}
-
-@Composable
-fun navItemColors(): NavigationBarItemColors {
-    val l = LocalLuna.current
-    if (!l.enabled) return NavigationBarItemDefaults.colors()
-    return NavigationBarItemDefaults.colors(
-        selectedIconColor = l.titleText,
-        selectedTextColor = l.titleText,
-        unselectedIconColor = l.titleText.copy(alpha = 0.92f),
-        unselectedTextColor = l.titleText.copy(alpha = 0.92f),
-        indicatorColor = l.titleText.copy(alpha = 0.24f),
-    )
+    CompositionLocalProvider(LocalContentColor provides LocalLuna.current.p.titleText, content = content)
 }
 
 // ---- Controls -------------------------------------------------------------------------------
 
 /**
- * Raised gradient button with a dark border (pressed state flips to sunken). In normal themes it is a
- * regular Material button: outlined, or tonal when [tonal] is true. In Luna, [tonal] draws the thicker
- * accent border, like XP's default button.
+ * Raised button. [toggled] draws it pressed in (selected choice, playing). [tonal] marks the default button: an extra
+ * frame in `dark` (bevel) or `selection`. Keyboard focus shows a dashed outline in `text`.
  */
 @Composable
 fun AppButton(
@@ -231,54 +217,43 @@ fun AppButton(
     modifier: Modifier = Modifier,
     tonal: Boolean = false,
     enabled: Boolean = true,
+    toggled: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     content: @Composable RowScope.() -> Unit,
 ) {
     val l = LocalLuna.current
-    if (!l.enabled) {
-        if (tonal) FilledTonalButton(onClick, modifier, enabled, contentPadding = contentPadding, content = content)
-        else OutlinedButton(onClick, modifier, enabled, contentPadding = contentPadding, content = content)
-        return
-    }
-    val shape = RoundedCornerShape(l.radius)
+    val p = l.p
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val brush = if (pressed) Brush.verticalGradient(listOf(l.faceBottom, l.faceMid))
-    else Brush.verticalGradient(listOf(l.faceTop, l.faceMid, l.faceBottom))
-    val borderColor = if (tonal) MaterialTheme.colorScheme.primary else l.border
+    val focused by interaction.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(l.radius)
     Row(
         modifier
             .defaultMinSize(minHeight = 36.dp)
-            .clip(shape)
-            .background(brush)
-            .border(if (tonal) 2.dp else 1.dp, borderColor, shape)
+            .raisedSurface(pressed || toggled, shape)
+            .then(if (tonal) Modifier.border(if (l.bevel) 1.dp else 2.dp, if (l.bevel) p.dark else p.selection, shape) else Modifier)
             .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .drawWithContent {
                 drawContent()
-                // Inner highlight / shade just inside the border; flips when pressed.
-                val px = kotlin.math.round(1.dp.toPx()).coerceAtLeast(1f)
-                val r = l.radius.toPx().coerceAtLeast(2.dp.toPx())
-                val hi = if (pressed) l.edgeDark.copy(alpha = 0.35f) else l.edgeLight.copy(alpha = 0.95f)
-                val lo = if (pressed) l.edgeLight.copy(alpha = 0.5f) else l.edgeDark.copy(alpha = 0.40f)
-                val ins = (if (tonal) 2.dp.toPx() else 1.dp.toPx())
-                val w = size.width
-                val h = size.height
-                drawRect(hi, Offset(ins + r, ins), Size(w - 2 * (ins + r), px))
-                drawRect(hi, Offset(ins, ins + r), Size(px, h - 2 * (ins + r)))
-                drawRect(lo, Offset(ins + r, h - ins - px), Size(w - 2 * (ins + r), px))
-                drawRect(lo, Offset(w - ins - px, ins + r), Size(px, h - 2 * (ins + r)))
+                if (focused) {
+                    val inset = 3.dp.toPx()
+                    drawRect(
+                        p.text, Offset(inset, inset), Size(size.width - 2 * inset, size.height - 2 * inset),
+                        style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 2.dp.toPx()))),
+                    )
+                }
             }
             .padding(contentPadding),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CompositionLocalProvider(LocalContentColor provides if (enabled) l.text else l.text.copy(alpha = 0.45f)) {
+        CompositionLocalProvider(LocalContentColor provides if (enabled) p.text else p.text.copy(alpha = 0.5f)) {
             ProvideTextStyle(MaterialTheme.typography.labelLarge) { content() }
         }
     }
 }
 
-/** Icon button: plain in normal themes, small raised square in Luna ([selected] adds the accent border). */
+/** Small raised square button ([selected] draws it pressed in). */
 @Composable
 fun AppIconButton(
     onClick: () -> Unit,
@@ -286,54 +261,27 @@ fun AppIconButton(
     selected: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val l = LocalLuna.current
-    if (!l.enabled) {
-        IconButton(onClick, modifier) { content() }
-    } else {
-        AppButton(onClick, modifier.defaultMinSize(minWidth = 44.dp), tonal = selected, contentPadding = PaddingValues(10.dp)) { content() }
-    }
+    AppButton(onClick, modifier.defaultMinSize(minWidth = 44.dp), toggled = selected, contentPadding = PaddingValues(10.dp)) { content() }
 }
 
-/** Big round play/pause button: glossy glowing orb in Luna (glows while playing), filled button otherwise. */
+/** Big play/pause button: a raised button (round in luna and aero, square in bevel) that stays pressed in while playing. */
 @Composable
 fun PlayOrb(playing: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 64.dp) {
     val l = LocalLuna.current
     val icon = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow
-    if (!l.enabled) {
-        FilledIconButton(onClick, modifier.size(size)) { Icon(icon, if (playing) "Pause" else "Play", Modifier.size(size * 0.55f)) }
-        return
-    }
-    val p = MaterialTheme.colorScheme.primary
-    val iconColor = if (p.luminance() > 0.45f) Color.Black else Color.White
+    val shape: Shape = if (l.bevel) RectangleShape else CircleShape
     Box(
         modifier
             .size(size)
-            .drawBehind {
-                if (playing) {
-                    val r = this.size.minDimension * 0.78f
-                    drawCircle(Brush.radialGradient(listOf(p.copy(alpha = 0.55f), Color.Transparent), radius = r), radius = r)
-                }
-            }
-            .padding(4.dp)
-            .clip(CircleShape)
-            .background(Brush.verticalGradient(listOf(lerp(p, Color.White, 0.45f), p, lerp(p, Color.Black, 0.35f))))
-            .border(1.5.dp, lerp(p, Color.Black, 0.55f), CircleShape)
+            .raisedSurface(playing, shape)
             .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 3.dp)
-                .fillMaxWidth(0.72f)
-                .fillMaxHeight(0.42f)
-                .clip(RoundedCornerShape(percent = 50))
-                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.75f), Color.White.copy(alpha = 0.05f)))),
-        )
-        Icon(icon, if (playing) "Pause" else "Play", Modifier.align(Alignment.Center).size(size * 0.5f), tint = iconColor)
+        Icon(icon, if (playing) "Pause" else "Play", Modifier.size(size * 0.5f), tint = l.p.text)
     }
 }
 
-/** Slider drawn as a glossy glass tube in Luna; standard Material slider otherwise. */
+/** Slider: sunken `window` track 6 high, `selection` fill up to a raised 11 x 20 thumb. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppSlider(
@@ -343,138 +291,118 @@ fun AppSlider(
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     onValueChangeFinished: (() -> Unit)? = null,
 ) {
-    val l = LocalLuna.current
-    if (!l.enabled) {
-        Slider(value, onValueChange, modifier, valueRange = valueRange, onValueChangeFinished = onValueChangeFinished)
-        return
-    }
     Slider(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier,
         valueRange = valueRange,
         onValueChangeFinished = onValueChangeFinished,
-        thumb = { LunaThumb() },
+        thumb = {
+            val l = LocalLuna.current
+            Box(Modifier.size(width = 11.dp, height = 20.dp).raisedSurface(false, if (l.bevel) RectangleShape else RoundedCornerShape(l.radius)))
+        },
         track = { state ->
             val span = state.valueRange.endInclusive - state.valueRange.start
             val frac = if (span > 0f) (state.value - state.valueRange.start) / span else 0f
-            LunaTube(frac)
+            val l = LocalLuna.current
+            Box(Modifier.fillMaxWidth().height(6.dp).background(l.p.window)) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(frac.coerceIn(0f, 1f)).background(l.p.selection))
+                Box(Modifier.fillMaxSize().bevelBorder(raised = false))
+            }
         },
     )
 }
 
-@Composable
-private fun LunaTube(fraction: Float) {
-    val l = LocalLuna.current
-    val p = MaterialTheme.colorScheme.primary
-    val shape = RoundedCornerShape(8.dp)
-    Box(
-        Modifier.fillMaxWidth().height(16.dp).clip(shape).background(l.list).border(1.dp, l.edgeDark, shape),
-    ) {
-        Box(
-            Modifier
-                .fillMaxHeight()
-                .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                .background(Brush.verticalGradient(listOf(lerp(p, Color.White, 0.55f), p, lerp(p, Color.Black, 0.25f), lerp(p, Color.White, 0.18f))))
-                .drawBehind {
-                    drawRect(
-                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.03f)), endY = size.height * 0.5f),
-                        size = Size(size.width, size.height * 0.5f),
-                    )
-                },
-        )
-    }
-}
+// ---- Title bar, tabs, toggles --------------------------------------------------------------
 
-@Composable
-private fun LunaThumb() {
-    val l = LocalLuna.current
-    val shape = RoundedCornerShape(4.dp)
-    Box(
-        Modifier
-            .size(width = 14.dp, height = 26.dp)
-            .clip(shape)
-            .background(Brush.verticalGradient(listOf(l.faceTop, l.faceMid, l.faceBottom)))
-            .border(1.dp, l.border, shape),
-    )
-}
-
-
-// ---- More Luna controls -----------------------------------------------------------------------
-
-/** Icon button for use on a title bar: XP "caption button" (blue glass square with a white border) in Luna. */
+/**
+ * Icon button for a title bar. bevel: a raised button with `text` glyphs. luna and aero: radius 3, gradient from
+ * brighter(base, 0.25) to base, white outline at 80%, white glyphs (black on light aero).
+ */
 @Composable
 fun TitleIconButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val l = LocalLuna.current
-    if (!l.enabled) {
-        IconButton(onClick, modifier) { content() }
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    if (l.bevel) {
+        Box(
+            modifier.padding(4.dp).size(34.dp).raisedSurface(pressed)
+                .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { CompositionLocalProvider(LocalContentColor provides l.p.text) { content() } }
         return
     }
-    val shape = RoundedCornerShape(4.dp)
-    val border = if (l.titleText.luminance() > 0.5f) Color.White else l.titleText
+    val base = when {
+        l.style == ThemeStyle.Luna -> Fixed.titleBtnLuna
+        l.dark -> Fixed.titleBtnAeroDark
+        else -> Fixed.titleBtnAeroLight
+    }
+    val glyph = if (l.style == ThemeStyle.Aero && !l.dark) Fixed.black else Fixed.white
+    val shape = RoundedCornerShape(l.radius)
+    val top = if (pressed) base else brighter(base, 0.25f)
+    val bottom = if (pressed) darker(base, 0.15f) else base
     Box(
-        modifier
-            .padding(horizontal = 4.dp, vertical = 4.dp)
-            .size(34.dp)
-            .clip(shape)
-            .background(Brush.verticalGradient(listOf(lerp(l.title[1], Color.White, 0.35f), l.title[2], lerp(l.title[3], Color.Black, 0.1f))))
-            .border(1.5.dp, border, shape)
-            .clickable(role = Role.Button, onClick = onClick),
+        modifier.padding(4.dp).size(34.dp).clip(shape)
+            .background(Brush.verticalGradient(listOf(top, bottom)))
+            .border(1.dp, Fixed.white.copy(alpha = 0.8f), shape)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) {
-        CompositionLocalProvider(LocalContentColor provides l.titleText) { content() }
+    ) { CompositionLocalProvider(LocalContentColor provides glyph) { content() } }
+}
+
+/** The 2 px stripe on the front tab of luna and aero (`hover` in luna, `selection` in aero). */
+private fun Modifier.tabStripe(l: Luna): Modifier {
+    if (l.bevel) return this
+    val c = if (l.style == ThemeStyle.Luna) l.p.hover else l.p.selection
+    return this.drawWithContent {
+        drawContent()
+        drawRect(c, Offset.Zero, Size(size.width, 2.dp.toPx()))
     }
 }
 
-/** Bottom tab bar. XP taskbar look in Luna: tabs are raised buttons and the current one is pressed in. */
+/** Bottom tab bar: front tab is `face`, back tabs are `light`. */
 @Composable
 fun LunaTabBar(labels: List<String>, icons: List<ImageVector>, selected: Int, showLabels: Boolean, onSelect: (Int) -> Unit) {
     val l = LocalLuna.current
-    val accent = MaterialTheme.colorScheme.primary
+    val p = l.p
     Row(
-        Modifier.fillMaxWidth().titleBar().windowInsetsPadding(WindowInsets.navigationBars).padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        Modifier.fillMaxWidth().background(p.face).bevelBorder(raised = true).windowInsetsPadding(WindowInsets.navigationBars).padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         labels.forEachIndexed { i, label ->
             val on = i == selected
-            val face = if (on) Brush.verticalGradient(listOf(lerp(l.faceMid, accent, 0.30f), lerp(l.faceBottom, accent, 0.22f)))
-            else Brush.verticalGradient(listOf(l.faceTop, l.faceMid, l.faceBottom))
             Column(
                 Modifier
                     .weight(1f)
                     .height(if (showLabels) 52.dp else 40.dp)
-                    .clip(RoundedCornerShape(l.radius))
-                    .background(face)
-                    .bevelBorder(raised = !on)
+                    .background(if (on) p.face else p.light)
+                    .bevelBorder(raised = true)
+                    .then(if (on) Modifier.tabStripe(l) else Modifier)
                     .clickable(role = Role.Tab) { onSelect(i) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Icon(icons[i], label, Modifier.size(22.dp), tint = l.text)
-                if (showLabels) Text(label, fontSize = 11.sp, maxLines = 1, color = l.text, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+                Icon(icons[i], label, Modifier.size(22.dp), tint = p.text)
+                if (showLabels) Text(label, fontSize = 11.sp, maxLines = 1, color = p.text, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
             }
         }
     }
 }
 
-/** On/off control: XP checkbox (sunken white box with a tick) in Luna, Material switch otherwise. */
+/** Checkbox: `window` fill, sunken edge, `text` tick. */
 @Composable
 fun AppToggle(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val l = LocalLuna.current
-    if (!l.enabled) {
-        Switch(checked = checked, onCheckedChange = onChange, modifier = modifier)
-        return
-    }
     Box(
         modifier
             .padding(4.dp)
             .size(22.dp)
-            .background(l.list)
+            .background(l.p.window)
             .bevelBorder(raised = false)
             .clickable(role = Role.Checkbox) { onChange(!checked) },
         contentAlignment = Alignment.Center,
     ) {
-        if (checked) Icon(Icons.Filled.Check, "On", Modifier.size(16.dp), tint = l.text)
+        if (checked) Icon(Icons.Filled.Check, "On", Modifier.size(16.dp), tint = l.p.text)
     }
 }
 
@@ -493,41 +421,35 @@ fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, desc
     }
 }
 
-/** Selectable option: tonal (accent border) when picked. Used instead of chips so Luna keeps its raised look. */
+/** Selectable option: a raised button that stays pressed in while picked. */
 @Composable
 fun AppChoice(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    AppButton(onClick, modifier, tonal = selected, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+    AppButton(onClick, modifier, toggled = selected, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
         Text(label, maxLines = 1)
     }
 }
 
-/** Tab strip for settings. XP property-sheet tabs in Luna (current tab is joined to the page below), Material tabs otherwise. */
+/** Tab strip: front tab `face` and 3 taller, back tabs `light`; luna and aero add the 2 px top stripe on the front tab. */
 @Composable
 fun AppTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val l = LocalLuna.current
-    if (!l.enabled) {
-        androidx.compose.material3.ScrollableTabRow(selectedTabIndex = selected, modifier = modifier, edgePadding = 8.dp) {
-            labels.forEachIndexed { i, label ->
-                androidx.compose.material3.Tab(selected = i == selected, onClick = { onSelect(i) }, text = { Text(label, maxLines = 1) })
-            }
-        }
-        return
-    }
+    val p = l.p
     Row(modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp).padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
         labels.forEachIndexed { i, label ->
             val on = i == selected
             Box(
                 Modifier
                     .padding(end = 2.dp)
-                    .height(if (on) 38.dp else 32.dp)
+                    .height(if (on) 38.dp else 35.dp)
                     .clip(RoundedCornerShape(topStart = l.radius, topEnd = l.radius))
-                    .background(if (on) l.panel else lerp(l.panel, l.edgeDark, 0.12f))
+                    .background(if (on) p.face else p.light)
                     .bevelBorder(raised = true)
+                    .then(if (on) Modifier.tabStripe(l) else Modifier)
                     .clickable(role = Role.Tab) { onSelect(i) }
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label, color = l.text, maxLines = 1, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+                Text(label, color = p.text, maxLines = 1, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
             }
         }
     }

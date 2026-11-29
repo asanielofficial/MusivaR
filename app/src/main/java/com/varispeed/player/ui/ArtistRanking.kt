@@ -69,7 +69,7 @@ fun MostPlayedArtistsDialog(
         ListeningStats.artistRanking(songs, stats, log, since)
     }
     val total = rows.sumOf { it.plays }.coerceAtLeast(1)
-    val bar = MaterialTheme.colorScheme.primary
+    val bar = luna.p.wave
 
     Dialog(onDismissRequest = onDismiss) {
         Column(

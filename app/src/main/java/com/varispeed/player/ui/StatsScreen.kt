@@ -110,7 +110,7 @@ private fun Overview(s: StatsSummary) {
 
 @Composable
 private fun Days(s: StatsSummary) {
-    val primary = MaterialTheme.colorScheme.primary
+    val primary = LocalLuna.current.p.wave
     Section("Last ${s.days.size} days") {
         val max = s.days.maxOf { it.plays }.coerceAtLeast(1)
         Row(Modifier.fillMaxWidth().height(110.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {

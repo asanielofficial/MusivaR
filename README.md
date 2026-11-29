@@ -89,3 +89,7 @@ Backups: v2 files use the new key; v1 backups (paths) are still importable.
 - **Artist and album links** on Now playing. Several artists in one tag open a picker; Settings → Library → "Characters that separate artists" (default `;`).
 - **Multiple queues**: tap the queue name at the top of the queue screen. New / switch / rename / delete; each queue keeps its songs and position.
 - **Most played artists**: ranked list with each artist's share, scrollable, all-time / past year / 30 days / 7 days. Open it from Playlists → "Most played artists" or the Listening stats screen. Tap an artist to open them.
+
+## Theming
+
+The app follows `docs/theming/THEMING.md` with the values in `docs/theming/themes.json`: **Windows Classic**, **Luna (XP style)** and **Aero (7 style)**, each light and dark (Settings → Appearance; default Classic, light). Components only read the 17 semantic tokens. `tools/gen_palettes.py` regenerates `ThemePalettes.kt` and `res/values/colors.xml` from the JSON; `Theme.kt` and `ThemePalettes.kt` are the only files with colour literals. The home-screen widget follows the theme too.

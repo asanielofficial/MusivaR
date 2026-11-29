@@ -159,7 +159,7 @@ fun NowPlaying(
                         TitleIconButton(onClick = { app.favorites.toggle(favKey) }) {
                             Icon(
                                 Icons.Filled.Favorite, if (fav) "Remove from favorites" else "Add to favorites",
-                                tint = if (fav) Color(0xFFFF5C7A) else LocalContentColor.current.copy(alpha = 0.45f),
+                                tint = if (fav) MaterialTheme.colorScheme.error else LocalContentColor.current.copy(alpha = 0.45f),
                             )
                         }
                     }

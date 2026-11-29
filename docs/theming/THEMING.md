@@ -1,0 +1,190 @@
+# Theming instructions
+
+How to give any app this look: web, desktop or mobile, in any toolkit.
+Colour values are in [`themes.json`](themes.json). JUCE apps can use the `classic_look` module here instead.
+
+## Use with a coding assistant
+
+Add `THEMING.md` and `themes.json` to the project, then ask:
+
+> Theme this app by following THEMING.md, using the values in themes.json. Use semantic tokens only,
+> support all three themes in light and dark, and finish by working through the checklist.
+
+## 1. Rules
+
+- Three themes: **Windows Classic** (`classic`, style `bevel`), **Luna (XP style)** (`luna`),
+  **Aero (7 style)** (`aero`). Each has a light and a dark version.
+- Theme and mode are two separate settings. Default: `classic`, light.
+- A theme is **colours plus a style**. The style decides how edges and surfaces are drawn.
+- Draw controls yourself so each theme matches on every OS.
+- Components read tokens by role. Put colour literals only in the theme file and the fixed values in section 4.
+- Switching takes effect at once in every open window, without a restart.
+- An unknown theme id falls back to `classic`, keeping the chosen mode.
+
+## 2. Tokens
+
+| Token | Role |
+|---|---|
+| `face` | Window, dialog, toolbar and button background |
+| `window` | Content background: lists, fields, trees |
+| `text` | Normal text and glyphs |
+| `light` | Inner highlight; scrollbar track; back tabs |
+| `shadow` | Inner shade; separators; thin outline of raised areas in `luna` and `aero` |
+| `dark` | Outermost 3D shade; button outline in `aero` |
+| `edge` | Outermost 3D highlight |
+| `border` | Thin outline of fields in `luna` and `aero`; tree lines |
+| `selection` | Selected rows, menu highlight, progress and slider fill |
+| `selectionText` | Text on `selection` |
+| `title1`, `title2` | Title bar gradient, start and end |
+| `titleText` | Title bar text |
+| `wave` | Data accent, such as an audio waveform |
+| `buttonTop`, `buttonBottom` | Button gradient (`luna`, `aero`) |
+| `hover` | Hover accent (`luna`, `aero`) |
+
+| Token | classic light | classic dark | luna light | luna dark | aero light | aero dark |
+|---|---|---|---|---|---|---|
+| `face` | #c0c0c0 | #3c3c3c | #ece9d8 | #37352e | #f0f0f0 | #2d2f33 |
+| `window` | #ffffff | #1e1e1e | #ffffff | #1f1e1a | #ffffff | #1b1d20 |
+| `text` | #000000 | #e4e4e4 | #000000 | #ece9dc | #000000 | #e6e9ee |
+| `light` | #dfdfdf | #4a4a4a | #f6f5ee | #45433a | #e8e8e8 | #3a3d42 |
+| `shadow` | #808080 | #1a1a1a | #aca899 | #1a1916 | #c8c8c8 | #141517 |
+| `dark` | #000000 | #000000 | #716f64 | #8a8674 | #707070 | #7a808a |
+| `edge` | #ffffff | #707070 | #ffffff | #5c594d | #ffffff | #50545b |
+| `border` | #808080 | #707070 | #7f9db9 | #5d7391 | #abadb3 | #4d525a |
+| `selection` | #000080 | #2f62b5 | #316ac5 | #316ac5 | #3399ff | #2f7fd1 |
+| `selectionText` | #ffffff | #ffffff | #ffffff | #ffffff | #ffffff | #ffffff |
+| `title1` | #000080 | #101850 | #3a93ff | #2468c4 | #d6e6f7 | #45596e |
+| `title2` | #1084d0 | #2a5a8a | #0053e1 | #0a2f78 | #a9c4e0 | #232f3d |
+| `titleText` | #ffffff | #ffffff | #ffffff | #ffffff | #000000 | #ffffff |
+| `wave` | #000080 | #6fb3ff | #316ac5 | #6ea8ff | #2b78c5 | #62b0f5 |
+| `buttonTop` | #c0c0c0 | #3c3c3c | #ffffff | #56534a | #f3f3f3 | #4a4e55 |
+| `buttonBottom` | #c0c0c0 | #3c3c3c | #e3e1d4 | #3c3a33 | #d2d2d2 | #33363c |
+| `hover` | #c0c0c0 | #3c3c3c | #f8b331 | #c98f24 | #3c7fb1 | #4f9fd6 |
+
+A palette is **dark** when `sqrt(0.241 r² + 0.691 g² + 0.068 b²) < 0.5` for `face` (channels 0 to 1).
+
+## 3. Metrics
+
+Logical pixels (CSS px, pt or dp).
+
+- Font: 13, regular; bold for headings and window titles. Tahoma on Windows, Geneva on macOS, otherwise the system sans-serif.
+- Corner radius: 0 in `bevel`, 3 for raised controls in `luna` and `aero`.
+- Title bar 22; tab bar 24; dialog buttons 80 × 24.
+- Scrollbar 16 wide, arrow buttons 16, minimum thumb 16.
+- Checkbox and radio 13; label starts 20 from the left.
+- Settings rows 22 high with a 2 gap; page padding 12 horizontal, 10 vertical.
+
+## 4. Drawing recipes
+
+`darker(c, a)` = `c / (1 + a)` per channel. `brighter(c, a)` = `255 − (255 − c) / (1 + a)`.
+
+### Edges
+
+`bevel` style uses two 1 px rings. Listed as top and left / bottom and right:
+
+| | Outer ring | Inner ring |
+|---|---|---|
+| Raised | `edge` / `dark` | `light` / `shadow` |
+| Sunken | `shadow` / `edge` | `dark` / `light` |
+
+`luna` and `aero` use one 1 px outline: `border` when sunken, `shadow` when raised.
+
+Fields, lists and trees are sunken. Menus, dialogs, window frames and table headers are raised.
+
+### Raised surfaces (buttons, scroll and slider thumbs)
+
+- **bevel:** fill `face`, raised edge. Pressed: same fill, sunken edge. No hover change.
+- **luna:** vertical gradient `buttonTop` → `buttonBottom`, outline `#24518f` (dark: `#6d8fc2`).
+  Hover adds a 1.5 ring in `hover`, inset 1.5, radius 2.
+- **aero:** the same gradient with a glass split: a stop at 48% of `darker(top, 0.03)` and at 52% of
+  `brighter(bottom, 0.05)`. Outline `dark`. Hover: outline `hover`, gradient `#eaf6fd` → `#a7d9f5`
+  (dark: `#40637f` → `#27465f`).
+- **Pressed or toggled on, luna and aero:** top = `darker(buttonBottom, 0.08)`,
+  bottom = `darker(buttonTop, 0.08)`. In `aero`, the hover gradient wins while hovering.
+
+### Controls
+
+- **Title bar:** `bevel` fades left to right, the others top to bottom. `aero` adds white over the top half
+  (35% opacity, dark 8%). Inactive windows keep 30% of each gradient colour's HSB saturation.
+- **Title buttons:** `bevel` uses raised surfaces with `text` glyphs. Otherwise: radius 3, gradient from
+  `brighter(base, 0.25)` to `base`, white outline at 80%. Close base: `#e0603c` luna, `#c75050` aero.
+  Other buttons: `#2f6fea` luna, `#bdd3ea` aero (dark: `#46627f`). Glyphs are white, except black on
+  the minimise and maximise buttons of light `aero`.
+- **Checkbox:** `window` fill, sunken edge, `text` tick. **Radio:** `window` circle with a `text` dot;
+  ring is `border`, or in `bevel` `shadow` mixed 20% toward `text`. Disabled: tick and label at 50% opacity.
+- **Combo box:** sunken `window` field with a raised drop button, 16 wide.
+- **Menus:** background `face` in `bevel`, otherwise `window`. Highlight `selection` with `selectionText`.
+- **Lists:** background `window`; selected row `selection` with `selectionText`.
+- **Tabs:** front tab `face`; back tabs `light` and 3 lower. In `luna` and `aero`, the front or hovered
+  tab has a 2 px top stripe (`hover` in luna, `selection` in aero).
+- **Scrollbar:** `light` track, raised thumb and arrow buttons.
+- **Slider:** sunken `window` track 6 high, `selection` fill up to a raised 11 × 20 thumb.
+- **Progress:** sunken `face` trough with `selection` blocks 8 wide, 2 apart, inset 3.
+- **Table header:** raised cells; sort arrow in `text` at 55%.
+- **Tree:** 9 × 9 box with `border` outline, `window` fill and a `text` plus or minus; connecting lines in `border`.
+- **Dialog:** `face`, raised edge, 5 px stripe inset 3 in `title1` (`aero`: `title2`).
+- **Tooltip:** light: `#ffffe1` with a black outline. Dark: `window` with a `border` outline.
+
+## 5. Settings and menus
+
+- Save `theme` (string id) and `darkMode` (boolean). Load and apply them before the first window appears.
+- Menu: **Options > Theme** submenu with the three names, **Options > Dark Mode** as a checkable item,
+  and **Options > Preferences...** (Ctrl+, or Cmd+,).
+- Preferences has a **Themes** tab: **Mode** (Light, Dark), then **Theme**, then a live preview showing a
+  title bar, a list with one selected row and a button.
+- Choosing in Preferences changes only the preview until **OK** or **Apply**. **Cancel** discards.
+  Menu choices apply at once.
+
+## 6. Porting to another toolkit
+
+1. Load `themes.json`, or generate constants from it at build time.
+2. Map each token to a variable. Keep the names.
+3. Write two primitives first: `edge(rect, sunken)` and `raised(rect, pressed, hovered)`.
+4. Build every control from those two and the tokens.
+5. Add the two settings, the menu and the Themes tab.
+
+| Toolkit | Tokens | Drawing |
+|---|---|---|
+| Web (any framework) | CSS custom properties, switched by `data-theme` and `data-mode` on `<html>` | CSS, see below |
+| Qt | Struct fed into `QPalette` | `QProxyStyle` subclass; style sheets for simple cases |
+| .NET (WPF, Avalonia) | One resource dictionary per theme and mode | Control templates |
+| SwiftUI | `Theme` struct in the environment | Custom `ButtonStyle`, `ToggleStyle` and so on |
+| Android Compose | Data class in a `CompositionLocal` | Own composables or `drawBehind` |
+| Immediate-mode (Dear ImGui, egui) | Fill the library's style colours | Custom draw calls for bevels and gradients |
+
+The toolkit mappings are starting points and have not been built or tested.
+
+CSS for the classic light button and field:
+
+```css
+:root[data-theme="classic"][data-mode="light"] {
+  --face: #c0c0c0; --window: #ffffff; --text: #000000; --light: #dfdfdf;
+  --shadow: #808080; --dark: #000000; --edge: #ffffff;
+}
+[data-theme="classic"] button {
+  background: var(--face); color: var(--text); border: 0; border-radius: 0; padding: 4px 16px;
+  box-shadow: inset -1px -1px var(--dark), inset 1px 1px var(--edge),
+              inset -2px -2px var(--shadow), inset 2px 2px var(--light);
+}
+[data-theme="classic"] button:active, [data-theme="classic"] input {
+  box-shadow: inset -1px -1px var(--edge), inset 1px 1px var(--shadow),
+              inset -2px -2px var(--light), inset 2px 2px var(--dark);
+}
+[data-theme="classic"] input { background: var(--window); color: var(--text); border: 0; padding: 4px; }
+```
+
+## 7. Adding a theme
+
+Give it an id, a name, a style and all 17 colours for **both** modes. Add it to `themes.json` and, for JUCE,
+to both lists in `classic_Look.h` at the same position. The two files are not synchronised automatically.
+
+## 8. Checklist
+
+- [ ] All six combinations render every control, including disabled, hover and pressed states.
+- [ ] Switching updates every open window, menu and dialog at once.
+- [ ] The choice survives a restart; a bad saved id falls back to `classic`.
+- [ ] No stray colour literals in component code.
+- [ ] Custom-drawn content and cached text colours refresh on switch.
+- [ ] Keyboard focus is visible. These recipes do not define a focus style, so choose one per project.
+- [ ] Text contrast is checked. Below 4.5:1 in the current palettes: aero light selected text (2.9),
+      luna light title (3.1 at the top), classic light title (4.0 at the right end), aero dark selected text (4.1).
