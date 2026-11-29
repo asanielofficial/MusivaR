@@ -252,6 +252,14 @@ private fun PlaybackTab() {
 @Composable
 private fun LibraryTab(songCount: Int, onRescan: () -> Unit) {
     val ctx = LocalContext.current
+    val appSettings = ctx.app.settings
+    Section("Artist tags") {
+        AppTextField(appSettings.artistSeparators, { appSettings.artistSeparators = it }, "Characters that separate artists")
+        Text(
+            "A song tagged \"A; B\" has two artists when ; is listed here. Tapping the artist on Now playing then offers a choice, and each artist's page includes the song. Type several characters to use several separators, e.g. ;/ . Leave empty to treat the tag as one artist.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
     Section("Library") {
         Text("$songCount songs found.", style = MaterialTheme.typography.bodyMedium)
         AppButton(onClick = onRescan, Modifier.fillMaxWidth()) { Text("Rescan library") }

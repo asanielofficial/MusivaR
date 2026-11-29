@@ -21,6 +21,7 @@ import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.key
 import androidx.compose.ui.platform.LocalDensity
 import com.varispeed.player.data.SmartKind
+import com.varispeed.player.data.splitArtists
 import com.varispeed.player.data.smartList
 import com.varispeed.player.data.matchesAll
 import com.varispeed.player.data.normalizeForSearch
@@ -135,6 +136,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
 
     val settings = ctx.app.settings
     LaunchedEffect(songs) {
+        ctx.app.queues.setSongs(songs)
         if (songs.isNotEmpty() && settings.resumeQueue) queueStore.restore(songs)
     }
 
@@ -146,6 +148,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
     var pickFor by remember { mutableStateOf<Song?>(null) }
     var editing by remember { mutableStateOf<Song?>(null) }
     var batch by remember { mutableStateOf<List<Song>?>(null) }
+    var showArtistRank by remember { mutableStateOf(false) }
     // One search box per tab; each keeps its text when you switch tabs.
     var albumQuery by rememberSaveable { mutableStateOf("") }
     var artistQuery by rememberSaveable { mutableStateOf("") }
@@ -294,6 +297,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                                 playlists, vm, playlistQuery, { playlistQuery = it }, toast,
                                 onSmart = { k -> stack = stack + Detail(Kind.Smart, k.name, k.label) },
                                 onStats = { showStats = true },
+                                onArtistRank = { showArtistRank = true },
                             ) { p -> stack = stack + Detail(Kind.Playlist, p.id.toString(), p.name) }
                         }
                     }
@@ -309,7 +313,16 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                     vm.savePlaylist(name, paths)
                     toast("Saved \"$name\" (${paths.size} songs)")
                 },
+                onOpenArtist = { name -> stack = stack + Detail(Kind.Artist, name, name); showPlayer = false },
+                onOpenAlbum = { id, name -> stack = stack + Detail(Kind.Album, id.toString(), name); showPlayer = false },
             ) { showPlayer = false }
+        }
+
+        if (showArtistRank) {
+            MostPlayedArtistsDialog(
+                songs, stats, onDismiss = { showArtistRank = false },
+                onOpenArtist = { name -> showArtistRank = false; stack = stack + Detail(Kind.Artist, name, name) },
+            )
         }
 
         batch?.let { list ->
@@ -331,7 +344,10 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
         }
 
         if (showStats) {
-            StatsScreen(songs, stats, onPlay = { list, i -> playList(list, i) }, onBack = { showStats = false })
+            StatsScreen(
+                songs, stats, onPlay = { list, i -> playList(list, i) }, onBack = { showStats = false },
+                onOpenArtist = { name -> showStats = false; stack = stack + Detail(Kind.Artist, name, name) },
+            )
         }
 
         if (showSettings) {
@@ -458,6 +474,7 @@ private fun PlaylistsTab(
     toast: (String) -> Unit,
     onSmart: (SmartKind) -> Unit,
     onStats: () -> Unit,
+    onArtistRank: () -> Unit,
     onOpen: (PlaylistEntity) -> Unit,
 ) {
     var creating by remember { mutableStateOf(false) }
@@ -500,6 +517,15 @@ private fun PlaylistsTab(
                     leadingContent = { Icon(Icons.Filled.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary) },
                     colors = rowColors(),
                     modifier = Modifier.clickable { onSmart(k) },
+                )
+            }
+            if (showStatsRow) item(key = "artist-rank") {
+                ListItem(
+                    headlineContent = { Text("Most played artists") },
+                    supportingContent = { Text("Ranking with each artist's share, all time or recent", maxLines = 1) },
+                    leadingContent = { Icon(Icons.Filled.BarChart, null, tint = MaterialTheme.colorScheme.primary) },
+                    colors = rowColors(),
+                    modifier = Modifier.clickable { onArtistRank() },
                 )
             }
             if (showStatsRow) item(key = "stats") {
@@ -555,12 +581,13 @@ private fun DetailScreen(
 ) {
     var removeFromBase: ((Int) -> Unit)? = null
     val favs = LocalContext.current.app.favorites.keys
+    val seps = LocalContext.current.app.settings.artistSeparators
     val base: List<Song> = when (detail.kind) {
         Kind.Album -> remember(songs, detail) {
             songs.filter { it.albumId.toString() == detail.key }.sortedWith(compareBy({ it.trackNo }, { it.title.lowercase() }))
         }
-        Kind.Artist -> remember(songs, detail) {
-            songs.filter { it.artist == detail.key }.sortedWith(compareBy({ it.album.lowercase() }, { it.trackNo }))
+        Kind.Artist -> remember(songs, detail, seps) {
+            songs.filter { it.artist == detail.key || splitArtists(it.artist, seps).contains(detail.key) }.sortedWith(compareBy({ it.album.lowercase() }, { it.trackNo }))
         }
         Kind.Folder -> remember(songs, detail) {
             songs.filter { it.folder == detail.key }.sortedBy { it.path.lowercase() }

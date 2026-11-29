@@ -24,9 +24,15 @@ class Fx(
     val decay: Int = 50,
     val damping: Int = 50,
     val preMs: Int = 10,
+    /** Gain before the equalizer, in dB. */
+    val inGainDb: Int = 0,
+    /** Output stage after everything else: 0 = off, 1 = limiter, 2 = hard clip. */
+    val outMode: Int = 0,
+    val ceilingDb: Int = -1,
+    val releaseMs: Int = 150,
 ) {
     val eqActive get() = (eqOn && gains.any { it != 0 }) || bassDb != 0
-    val bypass get() = !eqActive && !reverbOn
+    val bypass get() = !eqActive && !reverbOn && inGainDb == 0 && outMode == 0
 }
 
 /** Shared by every player's [EffectsProcessor]; the audio thread picks up a new snapshot at the next buffer. */
@@ -42,6 +48,7 @@ class EffectsParams {
             bassDb = s.bassDb,
             reverbOn = s.reverbOn,
             mix = s.revMix, size = s.revSize, decay = s.revDecay, damping = s.revDamp, preMs = s.revPre,
+            inGainDb = s.inGainDb, outMode = s.outMode, ceilingDb = s.ceilingDb, releaseMs = s.limRelease,
         )
     }
 }
@@ -150,6 +157,15 @@ class EffectsProcessor(private val params: EffectsParams) : BaseAudioProcessor()
     private var damp = 0.3f
     private var wet = 0f
     private var dry = 1f
+    private var gainLin = 1.0
+    private var ceilLin = 0.89
+    private var relCoef = 0.999
+    private var atkCoef = 0.9
+    private var limGain = 1.0
+    private var look = 1
+    private var ring = DoubleArray(0)
+    private var ringPos = 0
+    private var frame = DoubleArray(8)
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT && inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT) {
@@ -167,6 +183,10 @@ class EffectsProcessor(private val params: EffectsParams) : BaseAudioProcessor()
         pcm16 = inputAudioFormat.encoding == C.ENCODING_PCM_16BIT
         bands.forEach { it.reset() }
         shelf.reset()
+        look = (sr * 0.002).toInt().coerceAtLeast(2)
+        ring = DoubleArray(look * ch)
+        ringPos = 0
+        limGain = 1.0
         rev = null
         revSize = -1
         seen = null
@@ -184,6 +204,10 @@ class EffectsProcessor(private val params: EffectsParams) : BaseAudioProcessor()
             useBand[i] = g != 0
             if (g != 0) bands[i].peaking(sr, EQ_FREQS[i].toDouble().coerceAtMost(sr * 0.45), g.toDouble(), 1.0)
         }
+        gainLin = 10.0.pow(fx.inGainDb / 20.0)
+        ceilLin = 10.0.pow(fx.ceilingDb.coerceIn(-24, 0) / 20.0)
+        relCoef = kotlin.math.exp(-1.0 / (sr * fx.releaseMs.coerceAtLeast(5) / 1000.0))
+        atkCoef = 1.0 - kotlin.math.exp(-1.0 / (sr * 0.0005))
         useShelf = fx.bassDb != 0
         if (useShelf) shelf.lowShelf(sr, 110.0, fx.bassDb.toDouble())
         if (fx.reverbOn) {
@@ -219,17 +243,39 @@ class EffectsProcessor(private val params: EffectsParams) : BaseAudioProcessor()
         val frames = n / (bps * ch)
         val reverb = if (fx.reverbOn) rev else null
         val eq = fx.eqActive
+        val mode = fx.outMode
+        val gain = gainLin
         for (f in 0 until frames) {
+            var peak = 0.0
             for (c in 0 until ch) {
                 var x = if (pcm16) inputBuffer.getShort() / 32768.0 else inputBuffer.getFloat().toDouble()
+                x *= gain
                 if (eq) {
                     for (i in 0 until 5) if (useBand[i]) x = bands[i].process(c, x)
                     if (useShelf) x = shelf.process(c, x)
                 }
-                var y = x
                 if (reverb != null && c < reverb.size) {
-                    y = x * dry + reverb[c].process(x.toFloat(), feedback, damp) * wet
+                    x = x * dry + reverb[c].process(x.toFloat(), feedback, damp) * wet
                 }
+                frame[c] = x
+                val a = kotlin.math.abs(x)
+                if (a > peak) peak = a
+            }
+            if (mode == 1) {
+                // Look-ahead limiter: the gain is computed now but applied to the signal a couple of ms later.
+                val target = if (peak > ceilLin) ceilLin / peak else 1.0
+                limGain = if (target < limGain) limGain + (target - limGain) * atkCoef else target + (limGain - target) * relCoef
+                val base = ringPos * ch
+                for (c in 0 until ch) {
+                    val delayed = ring[base + c]
+                    ring[base + c] = frame[c]
+                    frame[c] = delayed * limGain
+                }
+                ringPos = if (ringPos + 1 >= look) 0 else ringPos + 1
+            }
+            for (c in 0 until ch) {
+                var y = frame[c]
+                if (mode != 0) y = y.coerceIn(-ceilLin, ceilLin) // hard clip, or the limiter's safety net
                 val yc = y.coerceIn(-1.0, 1.0)
                 if (pcm16) out.putShort((yc * 32767.0).toInt().toShort()) else out.putFloat(yc.toFloat())
             }

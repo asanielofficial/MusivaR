@@ -36,8 +36,7 @@ class PlaybackTracker(
 ) : Player.Listener {
 
     /** When true the rate stays where you set it across songs, and nothing is saved per song. */
-    var keepRate by mutableStateOf(prefs.getBoolean(KEY_KEEP_RATE, false))
-        private set
+    val keepRate: Boolean get() = !settings.perSongRate
 
     private var listenedMs = 0L
     private var counted = false
@@ -53,8 +52,7 @@ class PlaybackTracker(
     }
 
     fun updateKeepRate(value: Boolean) {
-        keepRate = value
-        prefs.edit().putBoolean(KEY_KEEP_RATE, value).apply()
+        settings.perSongRate = !value
     }
 
     private var lastRequestedRate: Double? = null

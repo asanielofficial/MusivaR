@@ -61,10 +61,18 @@ data class Song(
                     .setArtist(artist)
                     .setAlbumTitle(album)
                     .setArtworkUri(Uri.parse("content://media/external/audio/albumart/$albumId")) // notification / lock screen cover
-                    .setExtras(android.os.Bundle().apply { putString(EXTRA_STATS_KEY, statsKey) })
+                    .setExtras(android.os.Bundle().apply { putString(EXTRA_STATS_KEY, statsKey); putLong(EXTRA_ALBUM_ID, albumId) })
                     .build()
             )
             .build()
 }
 
 const val EXTRA_STATS_KEY = "statsKey"
+const val EXTRA_ALBUM_ID = "albumId"
+
+/** Splits "A; B" into its artists using any of the [separators] characters. With no separators the tag is one artist. */
+fun splitArtists(artist: String, separators: String): List<String> {
+    if (separators.isEmpty()) return listOf(artist)
+    val parts = artist.split(*separators.toCharArray()).map { it.trim() }.filter { it.isNotEmpty() }
+    return if (parts.isEmpty()) listOf(artist) else parts.distinct()
+}

@@ -23,6 +23,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,8 +55,10 @@ fun StatsScreen(
     stats: Map<String, StatsEntity>,
     onPlay: (List<Song>, Int) -> Unit,
     onBack: () -> Unit,
+    onOpenArtist: ((String) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
+    var showArtists by remember { mutableStateOf(false) }
     val summary by produceState<StatsSummary?>(null, songs, stats) {
         value = withContext(Dispatchers.Default) { ListeningStats.compute(songs, stats, ctx.app.playLog.readAll()) }
     }
@@ -66,6 +71,7 @@ fun StatsScreen(
                     Text("Listening stats", style = titleTextStyle())
                 }
             }
+            if (showArtists) MostPlayedArtistsDialog(songs, stats, onDismiss = { showArtists = false }, onOpenArtist = onOpenArtist?.let { f -> { a: String -> showArtists = false; f(a) } })
             val s = summary
             if (s == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -75,6 +81,9 @@ fun StatsScreen(
                     Days(s)
                     Rankings("Top songs", s.topSongs) { i -> onPlay(s.topSongs.mapNotNull { it.song }, i) }
                     Rankings("Top artists", s.topArtists, null)
+                    if (s.topArtists.isNotEmpty()) {
+                        AppButton(onClick = { showArtists = true }, Modifier.fillMaxWidth().padding(bottom = 8.dp)) { Text("Most played artists…") }
+                    }
                     Rankings("Top albums", s.topAlbums, null)
                     Spacer(Modifier.height(24.dp))
                 }

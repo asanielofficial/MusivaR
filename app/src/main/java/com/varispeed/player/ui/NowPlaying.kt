@@ -24,6 +24,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Bedtime
+import com.varispeed.player.data.splitArtists
+import com.varispeed.player.data.EXTRA_ALBUM_ID
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import com.varispeed.player.data.EXTRA_STATS_KEY
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Close
@@ -107,7 +112,15 @@ fun MiniPlayer(ui: PlayerUi, onClick: () -> Unit) {
 
 /** Compact, non-scrolling player: the cover takes whatever space is left; varispeed lives in a dropdown at the bottom. */
 @Composable
-fun NowPlaying(ui: PlayerUi, tracker: PlaybackTracker, onSaveQueue: (String) -> Unit, onClose: () -> Unit) {
+fun NowPlaying(
+    ui: PlayerUi,
+    tracker: PlaybackTracker,
+    onSaveQueue: (String) -> Unit,
+    onOpenArtist: (String) -> Unit,
+    onOpenAlbum: (Long, String) -> Unit,
+    onClose: () -> Unit,
+) {
+    var pickArtist by remember { mutableStateOf<List<String>?>(null) }
     var showQueue by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
     val app = LocalContext.current.app
@@ -176,10 +189,27 @@ fun NowPlaying(ui: PlayerUi, tracker: PlaybackTracker, onSaveQueue: (String) -> 
                 md?.title?.toString() ?: "Nothing playing",
                 style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                "${md?.artist ?: ""}  ·  ${md?.albumTitle ?: ""}",
-                style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            // Artist and album are links: tap to open that artist / album (a picker when the tag lists several artists).
+            val artistName = md?.artist?.toString().orEmpty()
+            val albumName = md?.albumTitle?.toString().orEmpty()
+            val albumId = md?.extras?.getLong(EXTRA_ALBUM_ID, -1L) ?: -1L
+            val linkStyle = MaterialTheme.typography.bodyMedium.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    artistName, Modifier.weight(1f, fill = false).clickable(enabled = artistName.isNotEmpty()) {
+                        val list = splitArtists(artistName, app.settings.artistSeparators)
+                        if (list.size > 1) pickArtist = list else onOpenArtist(list.firstOrNull() ?: artistName)
+                    },
+                    style = linkStyle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text("  ·  ", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    albumName, Modifier.weight(1f, fill = false).clickable(enabled = albumId >= 0 && albumName.isNotEmpty()) {
+                        onOpenAlbum(albumId, albumName)
+                    },
+                    style = linkStyle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
 
             if (timer.active) {
                 Text(
@@ -246,10 +276,28 @@ fun NowPlaying(ui: PlayerUi, tracker: PlaybackTracker, onSaveQueue: (String) -> 
                 }
             }
 
-            VarispeedDropdown(ui, tracker)
+            EffectsDropdown(ui, tracker)
         }
     }
     if (showSleep) SleepTimerDialog(timer, app.settings) { showSleep = false }
+    pickArtist?.let { list ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pickArtist = null },
+            title = { Text("Open artist") },
+            text = {
+                Column {
+                    list.forEach { a ->
+                        Text(
+                            a,
+                            Modifier.fillMaxWidth().clickable { pickArtist = null; onOpenArtist(a) }.padding(vertical = 12.dp),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+                }
+            },
+            confirmButton = { AppButton(onClick = { pickArtist = null }, tonal = true) { Text("Cancel") } },
+        )
+    }
 }
 
 /**
@@ -257,8 +305,9 @@ fun NowPlaying(ui: PlayerUi, tracker: PlaybackTracker, onSaveQueue: (String) -> 
  * tap to open the slider and nudge buttons.
  */
 @Composable
-fun VarispeedDropdown(ui: PlayerUi, tracker: PlaybackTracker) {
+fun EffectsDropdown(ui: PlayerUi, tracker: PlaybackTracker) {
     var open by rememberSaveable { mutableStateOf(false) }
+    var fxTab by rememberSaveable { mutableStateOf(0) }
     var snap by rememberSaveable { mutableStateOf(false) }
     var drag by remember { mutableStateOf<Float?>(null) }
 
@@ -280,12 +329,23 @@ fun VarispeedDropdown(ui: PlayerUi, tracker: PlaybackTracker) {
             Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Varispeed", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text("Effects", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             Text("%+.2f st   ×%.4f".format(shownSt, shownRate), style = MaterialTheme.typography.bodyMedium)
             Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (open) "Collapse" else "Expand")
         }
         AnimatedVisibility(open) {
             Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp)) {
+                AppTabs(listOf("Varispeed", "EQ", "Reverb", "Output"), fxTab, { fxTab = it }, Modifier.padding(bottom = 6.dp))
+                if (fxTab != 0) {
+                    Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
+                        when (fxTab) {
+                            1 -> EqControls()
+                            2 -> ReverbControls()
+                            else -> OutputControls()
+                        }
+                    }
+                    return@Column
+                }
                 // Tuning reference, A4 = 440 Hz: what a 440 Hz tone becomes at the current setting.
                 Text(
                     "%+.0f ¢  ·  A4 = %.1f Hz".format(shownSt * 100.0, 440.0 * shownRate),
@@ -315,8 +375,9 @@ fun VarispeedDropdown(ui: PlayerUi, tracker: PlaybackTracker) {
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
                 ToggleRow("Snap slider to whole semitones", snap, { snap = it })
                 ToggleRow(
-                    if (tracker.keepRate) "One setting for all songs (nothing saved per song)" else "Each song remembers its own setting",
-                    tracker.keepRate, { tracker.updateKeepRate(it) },
+                    "Each song remembers its own speed",
+                    !tracker.keepRate, { tracker.updateKeepRate(!it) },
+                    "Off: one varispeed setting for every song.",
                 )
             }
         }
@@ -338,15 +399,25 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = ui.currentIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0)))
     var headerMenu by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
+    var showQueues by remember { mutableStateOf(false) }
+    val queues = LocalContext.current.app.queues
+    if (showQueues) QueuesDialog { showQueues = false }
 
     Column(modifier.fillMaxSize().padding(if (luna.enabled) 6.dp else 0.dp).raisedPanel()) {
         Row(Modifier.fillMaxWidth().titleBar(), verticalAlignment = Alignment.CenterVertically) {
             ProvideTitleColors {
                 TitleIconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                Text("Queue (${items.size})", Modifier.weight(1f), style = titleTextStyle().copy(fontSize = 18.sp))
+                Row(Modifier.weight(1f).clickable { showQueues = true }, verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${queues.activeName} (${items.size})", Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = titleTextStyle().copy(fontSize = 18.sp),
+                    )
+                    Icon(Icons.Filled.ExpandMore, "Switch queue")
+                }
                 Box {
                     TitleIconButton(onClick = { headerMenu = true }) { Icon(Icons.Filled.MoreVert, "Queue options") }
                     DropdownMenu(expanded = headerMenu, onDismissRequest = { headerMenu = false }) {
+                        DropdownMenuItem(text = { Text("Queues…") }, onClick = { headerMenu = false; showQueues = true })
                         DropdownMenuItem(text = { Text("Save as playlist…") }, onClick = { headerMenu = false; naming = true })
                         DropdownMenuItem(
                             text = { Text("Clear upcoming songs") },

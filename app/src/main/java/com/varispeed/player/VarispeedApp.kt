@@ -21,6 +21,7 @@ import com.varispeed.player.playback.SleepTimer
 import com.varispeed.player.playback.VolumeMixer
 import com.varispeed.player.widget.WidgetUpdater
 import com.varispeed.player.playback.PlaybackTracker
+import com.varispeed.player.playback.QueueManager
 import com.varispeed.player.playback.QueueStore
 import com.varispeed.player.ui.ThemeStore
 import kotlinx.coroutines.CoroutineScope
@@ -89,6 +90,8 @@ class VarispeedApp : Application() {
             },
         )
     }
+
+    val queues: QueueManager by lazy { QueueManager(this, player) }
 
     val widgetUpdater: WidgetUpdater by lazy { WidgetUpdater(this, player) }
 

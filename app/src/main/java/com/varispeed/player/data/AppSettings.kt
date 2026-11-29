@@ -25,6 +25,16 @@ private class PrefInt(private val prefs: SharedPreferences, private val key: Str
     }
 }
 
+private class PrefString(private val prefs: SharedPreferences, private val key: String, def: String) :
+    ReadWriteProperty<Any?, String> {
+    private val state = mutableStateOf(prefs.getString(key, def) ?: def)
+    override fun getValue(thisRef: Any?, property: KProperty<*>) = state.value
+    override fun setValue(thisRef: Any?, property: KProperty<*>, value: String) {
+        state.value = value
+        prefs.edit().putString(key, value).apply()
+    }
+}
+
 /** User options. Every property is Compose state and is saved the moment it changes. */
 class AppSettings(prefs: SharedPreferences) {
     /** Album art in song / album / artist lists. */
@@ -72,6 +82,18 @@ class AppSettings(prefs: SharedPreferences) {
     var revDecay by PrefInt(prefs, "fx_rev_decay", 50)
     var revDamp by PrefInt(prefs, "fx_rev_damp", 50)
     var revPre by PrefInt(prefs, "fx_rev_pre", 10)
+
+    /** Input gain (dB) before the equalizer; output stage after the effects (0 off, 1 limiter, 2 hard clip). */
+    var inGainDb by PrefInt(prefs, "fx_in_gain", 0)
+    var outMode by PrefInt(prefs, "fx_out_mode", 0)
+    var ceilingDb by PrefInt(prefs, "fx_ceiling", -1)
+    var limRelease by PrefInt(prefs, "fx_lim_release", 150)
+
+    /** Each song remembers its own varispeed setting instead of one global setting. */
+    var perSongRate by PrefBool(prefs, "per_song_rate", false)
+
+    /** Characters that separate several artists in one tag, e.g. ";" or ";/". */
+    var artistSeparators by PrefString(prefs, "artist_seps", ";")
 
     /** Minutes the sleep timer dialog starts with. */
     var sleepMinutes by PrefInt(prefs, "s_sleep_min", 30)

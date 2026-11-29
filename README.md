@@ -80,3 +80,12 @@ Backups: v2 files use the new key; v1 backups (paths) are still importable.
 - **Duplicates** smart list: songs sharing a title and artist, with file paths shown.
 - **Notification**: album cover on the lock screen / notification.
 - **Startup**: the song list is cached and shown immediately while the library re-scans.
+
+## Update 5
+
+- **Effects dropdown** replaces the varispeed dropdown in Now playing: tabs for Varispeed, EQ (input gain, 5 bands, bass boost), Reverb and Output (Off / Limiter / Hard clip with ceiling and release).
+- **Input gain** (-12…+12 dB) runs before the equalizer; the limiter (2 ms look-ahead) or hard clip runs after reverb.
+- **Global by default**: varispeed and all effects apply to every song. "Each song remembers its own speed" (Effects → Varispeed tab, or Settings → Playback) is now opt-in and only affects varispeed.
+- **Artist and album links** on Now playing. Several artists in one tag open a picker; Settings → Library → "Characters that separate artists" (default `;`).
+- **Multiple queues**: tap the queue name at the top of the queue screen. New / switch / rename / delete; each queue keeps its songs and position.
+- **Most played artists**: ranked list with each artist's share, scrollable, all-time / past year / 30 days / 7 days. Open it from Playlists → "Most played artists" or the Listening stats screen. Tap an artist to open them.

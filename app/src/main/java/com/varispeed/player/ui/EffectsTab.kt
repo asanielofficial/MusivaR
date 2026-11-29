@@ -59,53 +59,86 @@ private fun FxSlider(label: String, value: Int, range: IntRange, unit: String, o
 
 private fun push(settings: AppSettings, app: com.varispeed.player.VarispeedApp) = app.effects.load(settings)
 
+/** Input gain, equalizer and bass boost controls (no surrounding card). */
 @Composable
-fun EffectsTab() {
+fun EqControls() {
     val app = LocalContext.current.app
     val s = app.settings
     val upd = { push(s, app) }
+    FxSlider("Input gain", s.inGainDb, -12..12, " dB") { s.inGainDb = it; upd() }
+    Text("Applied before the equalizer. Lower it if boosted bands clip.", style = MaterialTheme.typography.bodySmall)
+    ToggleRow("Equalizer", s.eqOn, { s.eqOn = it; upd() })
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        EQ_PRESETS.forEach { p ->
+            AppChoice(p.name, false, {
+                s.eq0 = p.gains[0]; s.eq1 = p.gains[1]; s.eq2 = p.gains[2]; s.eq3 = p.gains[3]; s.eq4 = p.gains[4]
+                s.bassDb = p.bass; s.eqOn = p.name != "Flat" || s.bassDb != 0; upd()
+            })
+        }
+    }
+    val vals = listOf(s.eq0, s.eq1, s.eq2, s.eq3, s.eq4)
+    for (i in 0 until 5) {
+        FxSlider(freqLabel(EQ_FREQS[i]), vals[i], -12..12, " dB") { v ->
+            when (i) { 0 -> s.eq0 = v; 1 -> s.eq1 = v; 2 -> s.eq2 = v; 3 -> s.eq3 = v; else -> s.eq4 = v }
+            if (!s.eqOn) s.eqOn = true
+            upd()
+        }
+    }
+    FxSlider("Bass boost", s.bassDb, 0..12, " dB") { s.bassDb = it; upd() }
+    Text("Bass boost is a shelf under 110 Hz and works even when the equalizer is off.", style = MaterialTheme.typography.bodySmall)
+}
 
-    Section("Equalizer") {
-        ToggleRow("Equalizer", s.eqOn, { s.eqOn = it; upd() }, "Applies after varispeed, so it acts on the shifted sound.")
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            EQ_PRESETS.forEach { p ->
-                AppChoice(p.name, false, {
-                    s.eq0 = p.gains[0]; s.eq1 = p.gains[1]; s.eq2 = p.gains[2]; s.eq3 = p.gains[3]; s.eq4 = p.gains[4]
-                    s.bassDb = p.bass; s.eqOn = p.name != "Flat" || s.bassDb != 0; upd()
-                })
-            }
-        }
-        val vals = listOf(s.eq0, s.eq1, s.eq2, s.eq3, s.eq4)
-        for (i in 0 until 5) {
-            FxSlider(freqLabel(EQ_FREQS[i]), vals[i], -12..12, " dB") { v ->
-                when (i) { 0 -> s.eq0 = v; 1 -> s.eq1 = v; 2 -> s.eq2 = v; 3 -> s.eq3 = v; else -> s.eq4 = v }
-                if (!s.eqOn) s.eqOn = true
-                upd()
-            }
+@Composable
+fun ReverbControls() {
+    val app = LocalContext.current.app
+    val s = app.settings
+    val upd = { push(s, app) }
+    ToggleRow("Reverb", s.reverbOn, { s.reverbOn = it; upd() })
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        REVERB_PRESETS.forEach { p ->
+            AppChoice(p.name, false, {
+                s.revMix = p.mix; s.revSize = p.size; s.revDecay = p.decay; s.revDamp = p.damp; s.revPre = p.pre
+                s.reverbOn = true; upd()
+            })
         }
     }
-    Section("Bass boost") {
-        FxSlider("Bass", s.bassDb, 0..12, " dB") { s.bassDb = it; upd() }
-        Text("A low shelf under 110 Hz. Works even when the equalizer is off.", style = MaterialTheme.typography.bodySmall)
+    FxSlider("Mix", s.revMix, 0..100, "%") { s.revMix = it; upd() }
+    FxSlider("Room size", s.revSize, 0..100, "%") { s.revSize = it; upd() }
+    FxSlider("Decay", s.revDecay, 0..100, "%") { s.revDecay = it; upd() }
+    FxSlider("Damping", s.revDamp, 0..100, "%") { s.revDamp = it; upd() }
+    FxSlider("Pre-delay", s.revPre, 0..100, " ms") { s.revPre = it; upd() }
+    Text(
+        "Room size and pre-delay briefly clear the reverb tail when changed. Effects use some extra CPU.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+private val OUT_MODES = listOf("Off", "Limiter", "Hard clip")
+
+@Composable
+fun OutputControls() {
+    val app = LocalContext.current.app
+    val s = app.settings
+    val upd = { push(s, app) }
+    Text("After all effects", style = MaterialTheme.typography.bodyMedium)
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OUT_MODES.forEachIndexed { i, label -> AppChoice(label, s.outMode == i, { s.outMode = i; upd() }) }
     }
-    Section("Reverb") {
-        ToggleRow("Reverb", s.reverbOn, { s.reverbOn = it; upd() })
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            REVERB_PRESETS.forEach { p ->
-                AppChoice(p.name, false, {
-                    s.revMix = p.mix; s.revSize = p.size; s.revDecay = p.decay; s.revDamp = p.damp; s.revPre = p.pre
-                    s.reverbOn = true; upd()
-                })
-            }
-        }
-        FxSlider("Mix", s.revMix, 0..100, "%") { s.revMix = it; upd() }
-        FxSlider("Room size", s.revSize, 0..100, "%") { s.revSize = it; upd() }
-        FxSlider("Decay", s.revDecay, 0..100, "%") { s.revDecay = it; upd() }
-        FxSlider("Damping", s.revDamp, 0..100, "%") { s.revDamp = it; upd() }
-        FxSlider("Pre-delay", s.revPre, 0..100, " ms") { s.revPre = it; upd() }
-        Text(
-            "Room size and pre-delay briefly clear the reverb tail when changed. Effects use some extra CPU.",
-            style = MaterialTheme.typography.bodySmall,
-        )
-    }
+    if (s.outMode != 0) FxSlider("Ceiling", s.ceilingDb, -12..0, " dB") { s.ceilingDb = it; upd() }
+    if (s.outMode == 1) FxSlider("Release", s.limRelease, 20..1000, " ms") { s.limRelease = it; upd() }
+    Text(
+        when (s.outMode) {
+            1 -> "Smoothly turns loud peaks down so nothing goes over the ceiling (2 ms look-ahead)."
+            2 -> "Cuts peaks off at the ceiling. Louder and edgier than the limiter."
+            else -> "No output processing."
+        },
+        style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+@Composable
+fun EffectsTab() {
+    Section("Input gain, equalizer and bass") { EqControls() }
+    Section("Reverb") { ReverbControls() }
+    Section("Output") { OutputControls() }
 }

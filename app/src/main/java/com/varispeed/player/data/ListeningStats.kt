@@ -26,6 +26,30 @@ data class StatsSummary(
 
 object ListeningStats {
 
+    /**
+     * Every artist with at least one play, most played first. [sinceMs] = null counts all time (from the saved
+     * play counts); otherwise only plays in the log after that moment are counted.
+     */
+    fun artistRanking(songs: List<Song>, stats: Map<String, StatsEntity>, log: List<PlayEntry>, sinceMs: Long?): List<Ranked> {
+        val unique = songs.distinctBy { it.statsKey }
+        val counts = HashMap<String, Int>()
+        if (sinceMs == null) {
+            for (s in unique) {
+                val p = stats[s.statsKey]?.playCount ?: 0
+                if (p > 0) counts[s.artist] = (counts[s.artist] ?: 0) + p
+            }
+        } else {
+            val artistOf = unique.associate { it.statsKey to it.artist }
+            for (e in log) {
+                if (e.at < sinceMs) continue
+                val a = artistOf[e.key] ?: continue
+                counts[a] = (counts[a] ?: 0) + 1
+            }
+        }
+        return counts.map { (a, n) -> Ranked(a, "", n) }.sortedWith(compareByDescending<Ranked> { it.plays }.thenBy { it.title.lowercase() })
+    }
+
+
     fun compute(
         songs: List<Song>,
         stats: Map<String, StatsEntity>,

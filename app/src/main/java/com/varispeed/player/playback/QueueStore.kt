@@ -96,7 +96,7 @@ class QueueStore(
 
             player.shuffleModeEnabled = prefs.getBoolean(K_SHUFFLE, false)
             player.repeatMode = prefs.getInt(K_REPEAT, Player.REPEAT_MODE_OFF)
-            if (prefs.getBoolean("keep_rate", false)) {
+            if (!prefs.getBoolean("per_song_rate", false)) {
                 player.setPlaybackSpeed(prefs.getFloat(K_SPEED, 1f))
             }
             player.setMediaItems(items, startIndex, if (currentFound) prefs.getLong(K_POS, 0L) else 0L)
