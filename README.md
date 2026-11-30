@@ -104,3 +104,8 @@ The app follows `docs/theming/THEMING.md` with the values in `docs/theming/theme
 
 ## Importing Musicolet history
 Musicolet backups are Blowfish (ECB) encrypted with a fixed key; once decrypted they are SQLite/JSON. A converted file (`musicolet-import.json`) is a normal MusivaR backup (v2) whose stats use `title`/`artist` instead of a key, plus `favoriteSongs` and playlists. Import it from Settings > Backup > Import. Counts and last-played merge (higher wins); Musicolet has no per-play timestamps, so day-by-day stats start fresh.
+
+## Update 7
+- **Album artist** tag (ID3 `TPE2`, Vorbis `ALBUMARTIST`) in the tag editor and the batch editor. The Albums tab is sorted (and lettered) by album artist, then album, and shows the album artist under each title. The library cache format changed, so the first launch rescans once.
+- **Select whole albums, artists and folders:** long-press a row in Albums, Artists or Folders, tap more to add. The bar offers Play, Shuffle, Next, Queue, Tags (batch edit every song inside), All and ✕.
+- **Updating over the previous install:** all builds are now signed with the committed `app/musivar.keystore` and `versionCode` follows the CI run number. The key is public in the repo, so it only guarantees update continuity; it is not a security key. Builds from before this change were signed with a random CI key, so install this one **once after uninstalling the old one** (export a backup first: Settings > Backup). After that, installs update in place.

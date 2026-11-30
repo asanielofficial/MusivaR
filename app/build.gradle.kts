@@ -13,15 +13,29 @@ android {
         applicationId = "com.musivar.player"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        // Every CI build gets a higher number, so a new APK always installs over the previous one.
+        val run = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionCode = 100 + run
+        versionName = "0.6.$run"
         // yt-dlp (Python) and ffmpeg are big; ship only the 64-bit ARM build that current phones use.
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
+    // One fixed key for every build (CI included). Android only installs an update over an app signed with the
+    // same key, and a debug key generated fresh on each CI run would break that.
+    signingConfigs {
+        create("musivar") {
+            storeFile = file("musivar.keystore")
+            storePassword = "musivar"
+            keyAlias = "musivar"
+            keyPassword = "musivar"
+        }
+    }
     buildTypes {
+        debug { signingConfig = signingConfigs.getByName("musivar") }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("musivar")
         }
     }
     compileOptions {

@@ -7,7 +7,7 @@ import java.io.File
 
 /** The song list saved to a private file, so the library shows instantly at launch while MediaStore is re-read. */
 object LibraryCache {
-    private const val VERSION = 1
+    private const val VERSION = 2
 
     private fun file(ctx: Context) = File(ctx.filesDir, "library.cache")
 
@@ -24,7 +24,7 @@ object LibraryCache {
                     Song(
                         id = d.readLong(), path = d.readUTF(), title = d.readUTF(), artist = d.readUTF(),
                         album = d.readUTF(), albumId = d.readLong(), durationMs = d.readLong(),
-                        folder = d.readUTF(), trackNo = d.readInt(), dateAdded = d.readLong(),
+                        folder = d.readUTF(), trackNo = d.readInt(), dateAdded = d.readLong(), albumArtist = d.readUTF(),
                     )
                 )
             }
@@ -41,7 +41,7 @@ object LibraryCache {
                 for (s in songs) {
                     d.writeLong(s.id); d.writeUTF(s.path); d.writeUTF(s.title); d.writeUTF(s.artist)
                     d.writeUTF(s.album); d.writeLong(s.albumId); d.writeLong(s.durationMs)
-                    d.writeUTF(s.folder); d.writeInt(s.trackNo); d.writeLong(s.dateAdded)
+                    d.writeUTF(s.folder); d.writeInt(s.trackNo); d.writeLong(s.dateAdded); d.writeUTF(s.albumArtist)
                 }
             }
             tmp.renameTo(file(ctx))

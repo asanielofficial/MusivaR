@@ -63,6 +63,7 @@ final class Vorbis {
         set("TITLE", e.title);
         set("ARTIST", e.artist);
         set("ALBUM", e.album);
+        set("ALBUMARTIST", e.albumArtist);
         set("TRACKNUMBER", e.track);
     }
 

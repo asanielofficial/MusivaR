@@ -54,6 +54,7 @@ final class FlacTags {
                     Vorbis v = Vorbis.parse(b.data, 0);
                     t.title = v.get("TITLE"); t.artist = v.get("ARTIST");
                     t.album = v.get("ALBUM"); t.track = v.get("TRACKNUMBER");
+                    t.albumArtist = v.get("ALBUMARTIST");
                 } else if (b.type == 6) t.hasArt = true;
             }
             return t;

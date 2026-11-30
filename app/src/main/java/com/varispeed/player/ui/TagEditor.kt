@@ -145,6 +145,7 @@ private fun EditorBody(
     var title by remember { mutableStateOf(info.title) }
     var artist by remember { mutableStateOf(info.artist) }
     var album by remember { mutableStateOf(info.album) }
+    var albumArtist by remember { mutableStateOf(info.albumArtist) }
     var track by remember { mutableStateOf(info.track) }
     var newArt by remember { mutableStateOf<ByteArray?>(null) }
     var removeArt by remember { mutableStateOf(false) }
@@ -164,6 +165,7 @@ private fun EditorBody(
         if (title.trim() != info.title) this.title = title.trim()
         if (artist.trim() != info.artist) this.artist = artist.trim()
         if (album.trim() != info.album) this.album = album.trim()
+        if (albumArtist.trim() != info.albumArtist) this.albumArtist = albumArtist.trim()
         if (track.trim() != info.track) this.track = track.trim()
         art = newArt
         this.removeArt = removeArt && newArt == null
@@ -197,6 +199,7 @@ private fun EditorBody(
             Field("Title", title) { title = it }
             Field("Artist", artist) { artist = it }
             Field("Album", album) { album = it }
+            Field("Album artist", albumArtist) { albumArtist = it }
             Field("Track number", track) { track = it }
         }
         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -222,16 +225,17 @@ private fun Field(label: String, value: String, onChange: (String) -> Unit) {
     AppTextField(value, onChange, label)
 }
 
-/** Sets the same artist and/or album on many files at once. A blank field leaves that tag alone. */
+/** Sets the same artist, album and/or album artist on many files at once. A blank field leaves that tag alone. */
 @Composable
 fun BatchTagDialog(
     count: Int,
-    onApply: (artist: String?, album: String?, done: (String) -> Unit) -> Unit,
+    onApply: (artist: String?, album: String?, albumArtist: String?, done: (String) -> Unit) -> Unit,
     onDismiss: () -> Unit,
     toast: (String) -> Unit,
 ) {
     var artist by remember { mutableStateOf("") }
     var album by remember { mutableStateOf("") }
+    var albumArtist by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val allowed = remember { canWriteFiles() }
     androidx.compose.material3.AlertDialog(
@@ -245,6 +249,7 @@ fun BatchTagDialog(
                     Text("Leave a field blank to keep each song's own value.")
                     AppTextField(artist, { artist = it }, "Artist")
                     AppTextField(album, { album = it }, "Album")
+                    AppTextField(albumArtist, { albumArtist = it }, "Album artist")
                     Text("Play history follows a song's title and artist, so changing the artist moves its history with it.", style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -253,9 +258,9 @@ fun BatchTagDialog(
             AppButton(
                 onClick = {
                     busy = true
-                    onApply(artist.trim().ifEmpty { null }, album.trim().ifEmpty { null }) { msg -> toast(msg); onDismiss() }
+                    onApply(artist.trim().ifEmpty { null }, album.trim().ifEmpty { null }, albumArtist.trim().ifEmpty { null }) { msg -> toast(msg); onDismiss() }
                 },
-                enabled = allowed && !busy && (artist.isNotBlank() || album.isNotBlank()),
+                enabled = allowed && !busy && (artist.isNotBlank() || album.isNotBlank() || albumArtist.isNotBlank()),
             ) { Text(if (busy) "Saving…" else "Apply") }
         },
         dismissButton = { AppButton(onClick = { if (!busy) onDismiss() }, tonal = true) { Text("Cancel") } },

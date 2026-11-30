@@ -68,6 +68,7 @@ final class Id3Tags {
                     case "TIT2": i.title = text(fr.data); break;
                     case "TPE1": i.artist = text(fr.data); break;
                     case "TALB": i.album = text(fr.data); break;
+                    case "TPE2": i.albumArtist = text(fr.data); break;
                     case "TRCK": i.track = text(fr.data); break;
                     case "APIC": i.hasArt = true; break;
                     default: break;
@@ -84,6 +85,7 @@ final class Id3Tags {
             setText(t, "TIT2", e.title);
             setText(t, "TPE1", e.artist);
             setText(t, "TALB", e.album);
+            setText(t, "TPE2", e.albumArtist);
             setText(t, "TRCK", e.track);
             if (e.art != null || e.removeArt) {
                 t.frames.removeIf(f -> f.id.equals("APIC"));

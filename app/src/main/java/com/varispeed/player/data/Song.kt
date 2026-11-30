@@ -41,6 +41,8 @@ data class Song(
     val folder: String,
     val trackNo: Int,
     val dateAdded: Long,
+    /** Album artist tag, empty when the file has none. */
+    val albumArtist: String = "",
 ) {
     /** Lowercased, accent-free "title artist album" used by search. */
     val searchKey: String = normalizeForSearch("$title $artist $album")

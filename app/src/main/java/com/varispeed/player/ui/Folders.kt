@@ -1,5 +1,10 @@
 package com.varispeed.player.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +50,7 @@ fun commonRoot(songs: List<Song>): String {
 private data class FolderRowData(val path: String, val label: String, val songCount: Int)
 
 /** Folder tree: subfolders first, then the songs that sit directly in the current folder. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun FoldersTab(
     songs: List<Song>,
@@ -98,6 +104,7 @@ fun FoldersTab(
         }
     }
     val (folders, shown, everything) = data
+    var pickedFolders by remember(cur) { mutableStateOf(setOf<String>()) }
 
     Column(Modifier.fillMaxSize()) {
         Breadcrumb(root, cur, onOpen)
@@ -119,10 +126,28 @@ fun FoldersTab(
                             supportingContent = { Text("${f.songCount} songs", maxLines = 1) },
                             leadingContent = { Icon(Icons.Filled.Folder, null, tint = MaterialTheme.colorScheme.primary) },
                             colors = rowColors(),
-                            modifier = Modifier.clickable { onQuery(""); onOpen(f.path) },
+                            modifier = Modifier
+                                .background(if (f.path in pickedFolders) LocalLuna.current.p.selection.copy(alpha = 0.35f) else androidx.compose.ui.graphics.Color.Transparent)
+                                .combinedClickable(
+                                    onClick = {
+                                        if (pickedFolders.isNotEmpty()) pickedFolders = if (f.path in pickedFolders) pickedFolders - f.path else pickedFolders + f.path
+                                        else { onQuery(""); onOpen(f.path) }
+                                    },
+                                    onLongClick = { pickedFolders = if (f.path in pickedFolders) pickedFolders - f.path else pickedFolders + f.path },
+                                ),
                         )
                     }
                 },
+            )
+        }
+        if (pickedFolders.isNotEmpty()) {
+            val chosen = songs.filter { s -> pickedFolders.any { s.folder == it || s.folder.startsWith("$it/") } }
+                .sortedWith(compareBy({ it.folder.lowercase() }, { it.trackNo }, { it.path.lowercase() }))
+            SelectionBar(
+                label = "${pickedFolders.size} folder" + (if (pickedFolders.size == 1) "" else "s"),
+                songs = chosen, actions = actions, playList = playList,
+                onAll = { pickedFolders = if (pickedFolders.size < folders.size) folders.map { it.path }.toSet() else emptySet() },
+                onClear = { pickedFolders = emptySet() },
             )
         }
     }

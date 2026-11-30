@@ -106,7 +106,12 @@ class SongActions(
     val batchTags: (List<Song>) -> Unit,
 )
 
-private data class Group(val key: String, val title: String, val subtitle: String, val art: Song?) {
+private data class Group(
+    val key: String, val title: String, val subtitle: String, val art: Song?,
+    val songs: List<Song> = emptyList(),
+    /** What the list is sorted and lettered by (albums: album artist, then album). */
+    val sortKey: String = title.lowercase(),
+) {
     val searchKey: String = normalizeForSearch("$title $subtitle")
 }
 
@@ -282,18 +287,23 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                             1 -> GroupList(
                                 remember(songs) {
                                     songs.groupBy { it.albumId }.map { (id, l) ->
-                                        Group(id.toString(), l.first().album, "${l.first().artist} · ${l.size} songs", l.first())
-                                    }.sortedBy { it.title.lowercase() }
+                                        val aa = l.firstOrNull { it.albumArtist.isNotBlank() }?.albumArtist ?: l.first().artist
+                                        Group(
+                                            id.toString(), l.first().album, "$aa · ${l.size} songs", l.first(),
+                                            l.sortedWith(compareBy({ it.trackNo }, { it.path })),
+                                            normalizeForSearch(aa) + "\u0000" + normalizeForSearch(l.first().album),
+                                        )
+                                    }.sortedBy { it.sortKey }
                                 },
-                                query = albumQuery, onQuery = { albumQuery = it }, noun = "albums",
+                                query = albumQuery, onQuery = { albumQuery = it }, noun = "albums", actions = actions, playList = playList,
                             ) { g -> stack = stack + Detail(Kind.Album, g.key, g.title) }
 
                             2 -> GroupList(
                                 remember(songs) {
-                                    songs.groupBy { it.artist }.map { (a, l) -> Group(a, a, "${l.size} songs", l.first()) }
+                                    songs.groupBy { it.artist }.map { (a, l) -> Group(a, a, "${l.size} songs", l.first(), l.sortedBy { it.path }) }
                                         .sortedBy { it.title.lowercase() }
                                 },
-                                query = artistQuery, onQuery = { artistQuery = it }, noun = "artists",
+                                query = artistQuery, onQuery = { artistQuery = it }, noun = "artists", actions = actions, playList = playList,
                             ) { g -> stack = stack + Detail(Kind.Artist, g.key, g.title) }
 
                             3 -> FoldersTab(
@@ -337,7 +347,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
         batch?.let { list ->
             BatchTagDialog(
                 count = list.size,
-                onApply = { artist, album, done -> vm.saveTagsBatch(list, artist, album, done) },
+                onApply = { artist, album, albumArtist, done -> vm.saveTagsBatch(list, artist, album, albumArtist, done) },
                 onDismiss = { batch = null },
                 toast = toast,
             )
@@ -433,14 +443,18 @@ private fun SongsTab(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun GroupList(
     all: List<Group>,
     query: String,
     onQuery: (String) -> Unit,
     noun: String,
+    actions: SongActions,
+    playList: (List<Song>, Int) -> Unit,
     onClick: (Group) -> Unit,
 ) {
+    var picked by remember(all) { mutableStateOf(setOf<String>()) }
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val showArt = LocalContext.current.app.settings.showArt
@@ -449,7 +463,7 @@ private fun GroupList(
         val tokens = queryTokens(query)
         if (tokens.isEmpty()) all else all.filter { matchesAll(it.searchKey, tokens) }
     }
-    val firstIndex = remember(groups) { buildLetterIndex(groups.map { it.title }) }
+    val firstIndex = remember(groups) { buildLetterIndex(groups.map { it.sortKey }) }
     LaunchedEffect(query) { state.scrollToItem(0) }
     Column(Modifier.fillMaxSize()) {
         SearchField(query, onQuery, "Search ${all.size} $noun", Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
@@ -465,12 +479,26 @@ private fun GroupList(
                     supportingContent = { Text(g.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingContent = if (showArt) ({ g.art?.let { ArtImage("alb${it.albumId}", it.uri, it.folder, settingsArt.dp) } }) else null,
                     colors = rowColors(),
-                    modifier = Modifier.clickable { onClick(g) },
+                    modifier = Modifier
+                        .background(if (g.key in picked) LocalLuna.current.p.selection.copy(alpha = 0.35f) else Color.Transparent)
+                        .combinedClickable(
+                            onClick = { if (picked.isNotEmpty()) picked = if (g.key in picked) picked - g.key else picked + g.key else onClick(g) },
+                            onLongClick = { picked = if (g.key in picked) picked - g.key else picked + g.key },
+                        ),
                 )
             }
         }
         if (groups.size > 40) {
             AlphaIndex(firstIndex, Modifier.fillMaxSize()) { idx -> scope.launch { state.scrollToItem(idx) } }
+        }
+        if (picked.isNotEmpty()) {
+            val chosen = groups.filter { it.key in picked }
+            SelectionBar(
+                label = "${chosen.size}", songs = chosen.flatMap { it.songs }, actions = actions, playList = playList,
+                onAll = { picked = if (picked.size < groups.size) groups.map { it.key }.toSet() else emptySet() },
+                onClear = { picked = emptySet() },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
         }
     }
@@ -806,4 +834,37 @@ fun NameDialog(title: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit
         confirmButton = { TextButton(onClick = { onConfirm(name) }, enabled = name.isNotBlank()) { Text("Create") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+
+/** Bottom bar for acting on whole albums, artists or folders at once. */
+@Composable
+fun SelectionBar(
+    label: String,
+    songs: List<Song>,
+    actions: SongActions,
+    playList: (List<Song>, Int) -> Unit,
+    onAll: () -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val luna = LocalLuna.current
+    Row(
+        modifier.fillMaxWidth()
+            .then(if (luna.enabled) Modifier.raisedPanel() else Modifier.background(MaterialTheme.colorScheme.surfaceVariant))
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        val pad = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+        Text("$label · ${songs.size}", Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1)
+        AppButton({ playList(songs, 0); onClear() }, enabled = songs.isNotEmpty(), contentPadding = pad) { Text("Play", maxLines = 1) }
+        AppButton({ playList(songs.shuffled(), 0); onClear() }, enabled = songs.isNotEmpty(), contentPadding = pad) { Text("Shuffle", maxLines = 1) }
+        AppButton({ songs.reversed().forEach(actions.playNext); onClear() }, enabled = songs.isNotEmpty(), contentPadding = pad) { Text("Next", maxLines = 1) }
+        AppButton({ songs.forEach(actions.enqueue); onClear() }, enabled = songs.isNotEmpty(), contentPadding = pad) { Text("Queue", maxLines = 1) }
+        AppButton({ actions.batchTags(songs); onClear() }, enabled = songs.isNotEmpty(), contentPadding = pad) { Text("Tags", maxLines = 1) }
+        Spacer(Modifier.weight(1f))
+        AppButton(onAll, contentPadding = pad) { Text("All", maxLines = 1) }
+        AppButton(onClear, tonal = true, contentPadding = pad) { Text("✕", maxLines = 1) }
+    }
 }
