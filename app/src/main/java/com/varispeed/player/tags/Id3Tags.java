@@ -71,6 +71,8 @@ final class Id3Tags {
                     case "TPE2": i.albumArtist = text(fr.data); break;
                     case "TCON": i.genre = text(fr.data).replaceFirst("^\\(\\d+\\)", ""); break;
                     case "TRCK": i.track = text(fr.data); break;
+                    case "TPOS": i.disc = text(fr.data); break;
+                    case "TYER": case "TDRC": if (i.year.isEmpty()) { String y = text(fr.data); i.year = y.length() >= 4 ? y.substring(0, 4) : y; } break;
                     case "APIC": i.hasArt = true; break;
                     default: break;
                 }
@@ -89,6 +91,13 @@ final class Id3Tags {
             setText(t, "TPE2", e.albumArtist);
             setText(t, "TCON", e.genre);
             setText(t, "TRCK", e.track);
+            setText(t, "TPOS", e.disc);
+            if (e.year != null) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\d{4}").matcher(e.year);
+                String y = m.find() ? m.group() : "";
+                t.frames.removeIf(f -> f.id.equals("TYER") || f.id.equals("TDRC"));
+                if (!y.isEmpty()) t.frames.add(new Frame(t.version == 4 ? "TDRC" : "TYER", new byte[2], encodeText(y, t.version)));
+            }
             if (e.art != null || e.removeArt) {
                 t.frames.removeIf(f -> f.id.equals("APIC"));
                 if (e.art != null) t.frames.add(new Frame("APIC", new byte[2], apic(e.art)));

@@ -100,6 +100,9 @@ final class OpusTags {
             t.title = v.get("TITLE"); t.artist = v.get("ARTIST"); t.album = v.get("ALBUM"); t.track = v.get("TRACKNUMBER");
             t.albumArtist = v.get("ALBUMARTIST");
             t.genre = v.get("GENRE");
+            t.disc = v.get("DISCNUMBER");
+            String d = v.get("DATE"); if (d.isEmpty()) d = v.get("YEAR");
+            t.year = d.length() >= 4 ? d.substring(0, 4) : d;
             t.hasArt = v.hasPicture();
             return t;
         }

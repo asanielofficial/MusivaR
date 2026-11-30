@@ -56,6 +56,9 @@ final class FlacTags {
                     t.album = v.get("ALBUM"); t.track = v.get("TRACKNUMBER");
                     t.albumArtist = v.get("ALBUMARTIST");
                     t.genre = v.get("GENRE");
+                    t.disc = v.get("DISCNUMBER");
+                    String d = v.get("DATE"); if (d.isEmpty()) d = v.get("YEAR");
+                    t.year = d.length() >= 4 ? d.substring(0, 4) : d;
                 } else if (b.type == 6) t.hasArt = true;
             }
             return t;

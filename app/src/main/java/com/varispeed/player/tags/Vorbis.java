@@ -66,6 +66,12 @@ final class Vorbis {
         set("ALBUMARTIST", e.albumArtist);
         set("GENRE", e.genre);
         set("TRACKNUMBER", e.track);
+        set("DISCNUMBER", e.disc);
+        if (e.year != null) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\d{4}").matcher(e.year);
+            remove("YEAR");
+            set("DATE", m.find() ? m.group() : "");
+        }
     }
 
     boolean hasPicture() {

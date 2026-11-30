@@ -166,14 +166,14 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** Sets [artist] and/or [album] (null = keep) on every song, carrying play history along when the artist changes. */
-    fun saveTagsBatch(list: List<Song>, artist: String?, album: String?, albumArtist: String?, genre: String?, onDone: (String) -> Unit) {
+    fun saveTagsBatch(list: List<Song>, artist: String?, album: String?, albumArtist: String?, genre: String?, year: String?, onDone: (String) -> Unit) {
         viewModelScope.launch {
             val ctx = getApplication<Application>()
             val written = mutableListOf<Song>()
             val problems = mutableListOf<String>()
             withContext(Dispatchers.IO) {
                 for (s in list) {
-                    val edit = TagEdit().apply { this.artist = artist; this.album = album; this.albumArtist = albumArtist; this.genre = genre }
+                    val edit = TagEdit().apply { this.artist = artist; this.album = album; this.albumArtist = albumArtist; this.genre = genre; this.year = year }
                     runCatching { AudioTags.write(File(s.path), edit) }
                         .onSuccess { written += s }
                         .onFailure { problems += "${s.title}: ${it.message ?: it.javaClass.simpleName}" }
@@ -195,6 +195,40 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             }
             val remaining = java.util.concurrent.atomic.AtomicInteger(written.size)
             android.media.MediaScannerConnection.scanFile(ctx, written.map { it.path }.toTypedArray(), null) { _, _ ->
+                if (remaining.decrementAndGet() == 0) viewModelScope.launch { ArtCache.invalidate(); refresh() }
+            }
+            val msg = "Saved ${written.size} file" + (if (written.size == 1) "" else "s")
+            onDone(if (problems.isEmpty()) msg else "$msg. Failed: " + problems.take(3).joinToString("; "))
+        }
+    }
+
+    /** Writes a different [TagEdit] into each song (used by online matching), then moves history and refreshes. */
+    fun applyEdits(edits: List<Pair<Song, TagEdit>>, onDone: (String) -> Unit) {
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val written = mutableListOf<Pair<Song, TagEdit>>()
+            val problems = mutableListOf<String>()
+            withContext(Dispatchers.IO) {
+                for ((s, e) in edits) {
+                    runCatching { AudioTags.write(File(s.path), e) }
+                        .onSuccess { written += s to e }
+                        .onFailure { problems += "${s.title}: ${it.message ?: it.javaClass.simpleName}" }
+                }
+            }
+            val writtenPaths = written.map { it.first.path }.toSet()
+            for ((s, e) in written) {
+                val newKey = statsKeyOf(e.title ?: s.title, e.artist ?: s.artist)
+                if (newKey == s.statsKey) continue
+                val sharedElsewhere = songs.value.any { it.path !in writtenPaths && it.statsKey == s.statsKey }
+                runCatching { StatsKeys.carryOver(db, s.statsKey, newKey, move = !sharedElsewhere) }
+                ctx.app.favorites.let { f -> if (f.isFav(s.statsKey)) { f.set(newKey, true); if (!sharedElsewhere) f.set(s.statsKey, false) } }
+            }
+            if (written.isEmpty()) {
+                onDone("Could not save: " + problems.take(3).joinToString("; "))
+                return@launch
+            }
+            val remaining = java.util.concurrent.atomic.AtomicInteger(written.size)
+            android.media.MediaScannerConnection.scanFile(ctx, written.map { it.first.path }.toTypedArray(), null) { _, _ ->
                 if (remaining.decrementAndGet() == 0) viewModelScope.launch { ArtCache.invalidate(); refresh() }
             }
             val msg = "Saved ${written.size} file" + (if (written.size == 1) "" else "s")

@@ -94,6 +94,7 @@ import kotlinx.coroutines.launch
 
 enum class SortMode(val label: String) {
     Title("Title"), Artist("Artist"), Album("Album"),
+    Year("Year (newest)"), YearOld("Year (oldest)"),
     Added("Recently added"), MostPlayed("Most played"), LastPlayed("Last played"),
 }
 
@@ -107,6 +108,7 @@ class SongActions(
     val addToPlaylist: (Song) -> Unit,
     val editTags: (Song) -> Unit,
     val batchTags: (List<Song>) -> Unit,
+    val matchOnline: (List<Song>) -> Unit = {},
 )
 
 private data class Group(
@@ -159,6 +161,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
     var pickFor by remember { mutableStateOf<Song?>(null) }
     var editing by remember { mutableStateOf<Song?>(null) }
     var batch by remember { mutableStateOf<List<Song>?>(null) }
+    var matchSongs by remember { mutableStateOf<List<Song>?>(null) }
     var showArtistRank by remember { mutableStateOf(false) }
     val downloads = ctx.app.downloads
     // A saved download or a link shared into the app.
@@ -202,6 +205,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
             addToPlaylist = { pickFor = it },
             editTags = { editing = it },
             batchTags = { batch = it },
+            matchOnline = { matchSongs = it },
         )
     }
 
@@ -294,8 +298,9 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                                     songs.groupBy { it.albumId }.map { (id, l) ->
                                         val aa = l.firstOrNull { it.albumArtist.isNotBlank() }?.albumArtist ?: l.first().artist
                                         Group(
-                                            id.toString(), l.first().album, "$aa · ${l.size} songs", l.first(),
-                                            l.sortedWith(compareBy({ it.trackNo }, { it.path })),
+                                            id.toString(), l.first().album,
+                                            "$aa · " + (l.maxOf { it.year }.takeIf { it > 0 }?.let { "$it · " } ?: "") + "${l.size} songs", l.first(),
+                                            l.sortedWith(compareBy({ it.disc }, { it.trackNo }, { it.path })),
                                             normalizeForSearch(aa) + "\u0000" + normalizeForSearch(l.first().album),
                                         )
                                     }.sortedBy { it.sortKey }
@@ -369,7 +374,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
         batch?.let { list ->
             BatchTagDialog(
                 count = list.size,
-                onApply = { artist, album, albumArtist, genre, done -> vm.saveTagsBatch(list, artist, album, albumArtist, genre, done) },
+                onApply = { artist, album, albumArtist, genre, year, done -> vm.saveTagsBatch(list, artist, album, albumArtist, genre, year, done) },
                 onDismiss = { batch = null },
                 toast = toast,
             )
@@ -381,6 +386,15 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                 albumSongs = remember(songs, song) { songs.filter { it.albumId == song.albumId } },
                 onSave = { edit, targets, done -> vm.saveTags(song, edit, targets, done) },
                 onBack = { editing = null },
+                onMatch = { list -> editing = null; matchSongs = list },
+            )
+        }
+
+        matchSongs?.let { list ->
+            MatchScreen(
+                songs = list,
+                onApply = { edits, done -> vm.applyEdits(edits, done) },
+                onClose = { matchSongs = null },
             )
         }
 
@@ -434,6 +448,8 @@ private fun SongsTab(
             SortMode.Title -> filtered.sortedBy { it.title.lowercase() }
             SortMode.Artist -> filtered.sortedWith(compareBy({ it.artist.lowercase() }, { it.album.lowercase() }, { it.trackNo }))
             SortMode.Album -> filtered.sortedWith(compareBy({ it.album.lowercase() }, { it.trackNo }))
+            SortMode.Year -> filtered.sortedWith(compareBy<Song>({ it.year == 0 }, { -it.year }, { it.album.lowercase() }, { it.disc }, { it.trackNo }))
+            SortMode.YearOld -> filtered.sortedWith(compareBy<Song>({ it.year == 0 }, { it.year }, { it.album.lowercase() }, { it.disc }, { it.trackNo }))
             SortMode.Added -> filtered.sortedByDescending { it.dateAdded }
             SortMode.MostPlayed -> filtered.sortedByDescending { stats[it.statsKey]?.playCount ?: 0 }
             SortMode.LastPlayed -> filtered.sortedByDescending { stats[it.statsKey]?.lastPlayed ?: 0L }
@@ -657,7 +673,7 @@ private fun DetailScreen(
     val seps = LocalContext.current.app.settings.artistSeparators
     val base: List<Song> = when (detail.kind) {
         Kind.Album -> remember(songs, detail) {
-            songs.filter { it.albumId.toString() == detail.key }.sortedWith(compareBy({ it.trackNo }, { it.title.lowercase() }))
+            songs.filter { it.albumId.toString() == detail.key }.sortedWith(compareBy({ it.disc }, { it.trackNo }, { it.title.lowercase() }))
         }
         Kind.Artist -> remember(songs, detail, seps) {
             songs.filter { it.artist == detail.key || splitArtists(it.artist, seps).contains(detail.key) }.sortedWith(compareBy({ it.album.lowercase() }, { it.trackNo }))
@@ -900,6 +916,7 @@ fun SelectionBar(
         AppButton({ songs.reversed().forEach(actions.playNext); onClear() }, enabled = songs.isNotEmpty(), contentPadding = pad) { Text("Next", maxLines = 1) }
         AppButton({ songs.forEach(actions.enqueue); onClear() }, enabled = songs.isNotEmpty(), contentPadding = pad) { Text("Queue", maxLines = 1) }
         AppButton({ actions.batchTags(songs); onClear() }, enabled = songs.isNotEmpty(), contentPadding = pad) { Text("Tags", maxLines = 1) }
+        AppButton({ actions.matchOnline(songs); onClear() }, enabled = songs.isNotEmpty(), contentPadding = pad) { Text("Match", maxLines = 1) }
         Spacer(Modifier.weight(1f))
         AppButton(onAll, contentPadding = pad) { Text("All", maxLines = 1) }
         AppButton(onClear, tonal = true, contentPadding = pad) { Text("✕", maxLines = 1) }

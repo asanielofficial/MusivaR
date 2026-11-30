@@ -45,6 +45,10 @@ data class Song(
     val albumArtist: String = "",
     /** Genre tag, empty when the file has none. */
     val genre: String = "",
+    /** Release year, 0 when unknown. */
+    val year: Int = 0,
+    /** Disc number, 0 when the file has none. */
+    val disc: Int = 0,
 ) {
     /** Lowercased, accent-free "title artist album" used by search. */
     val searchKey: String = normalizeForSearch("$title $artist $album $genre")

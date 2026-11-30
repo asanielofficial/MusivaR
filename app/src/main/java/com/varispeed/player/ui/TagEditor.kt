@@ -59,7 +59,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.math.max
 
-private fun canWriteFiles(): Boolean =
+internal fun canWriteFiles(): Boolean =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
 
 /** Embedded art is capped at 1200 px and re-encoded as JPEG so files don't balloon. */
@@ -86,6 +86,7 @@ fun TagEditorScreen(
     albumSongs: List<Song>,
     onSave: (edit: TagEdit, coverTargets: List<Song>, done: (String) -> Unit) -> Unit,
     onBack: () -> Unit,
+    onMatch: ((List<Song>) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     var allowed by remember { mutableStateOf(canWriteFiles()) }
@@ -125,7 +126,7 @@ fun TagEditorScreen(
                 if (loaded == null) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { AppSpinner() }
                 } else {
-                    EditorBody(song, loaded, albumSongs, onSave, onBack)
+                    EditorBody(song, loaded, albumSongs, onSave, onBack, onMatch)
                 }
             }
         }
@@ -139,6 +140,7 @@ private fun EditorBody(
     albumSongs: List<Song>,
     onSave: (TagEdit, List<Song>, (String) -> Unit) -> Unit,
     onBack: () -> Unit,
+    onMatch: ((List<Song>) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -147,6 +149,8 @@ private fun EditorBody(
     var album by remember { mutableStateOf(info.album) }
     var albumArtist by remember { mutableStateOf(info.albumArtist) }
     var genre by remember { mutableStateOf(info.genre) }
+    var year by remember { mutableStateOf(info.year) }
+    var disc by remember { mutableStateOf(info.disc) }
     var track by remember { mutableStateOf(info.track) }
     var newArt by remember { mutableStateOf<ByteArray?>(null) }
     var removeArt by remember { mutableStateOf(false) }
@@ -168,6 +172,8 @@ private fun EditorBody(
         if (album.trim() != info.album) this.album = album.trim()
         if (albumArtist.trim() != info.albumArtist) this.albumArtist = albumArtist.trim()
         if (genre.trim() != info.genre) this.genre = genre.trim()
+        if (year.trim() != info.year) this.year = year.trim()
+        if (disc.trim() != info.disc) this.disc = disc.trim()
         if (track.trim() != info.track) this.track = track.trim()
         art = newArt
         this.removeArt = removeArt && newArt == null
@@ -178,6 +184,9 @@ private fun EditorBody(
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(song.path.substringAfterLast('/'), style = MaterialTheme.typography.bodySmall)
+            if (onMatch != null) {
+                AppButton(onClick = { onMatch(albumSongs.ifEmpty { listOf(song) }) }, tonal = true) { Text("Match album online…") }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(96.dp).clip(RoundedCornerShape(6.dp))) {
                     when {
@@ -203,6 +212,8 @@ private fun EditorBody(
             Field("Album", album) { album = it }
             Field("Album artist", albumArtist) { albumArtist = it }
             Field("Genre", genre) { genre = it }
+            Field("Year", year) { year = it }
+            Field("Disc number", disc) { disc = it }
             Field("Track number", track) { track = it }
         }
         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -232,7 +243,7 @@ private fun Field(label: String, value: String, onChange: (String) -> Unit) {
 @Composable
 fun BatchTagDialog(
     count: Int,
-    onApply: (artist: String?, album: String?, albumArtist: String?, genre: String?, done: (String) -> Unit) -> Unit,
+    onApply: (artist: String?, album: String?, albumArtist: String?, genre: String?, year: String?, done: (String) -> Unit) -> Unit,
     onDismiss: () -> Unit,
     toast: (String) -> Unit,
 ) {
@@ -240,6 +251,7 @@ fun BatchTagDialog(
     var album by remember { mutableStateOf("") }
     var albumArtist by remember { mutableStateOf("") }
     var genre by remember { mutableStateOf("") }
+    var year by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val allowed = remember { canWriteFiles() }
     androidx.compose.material3.AlertDialog(
@@ -255,6 +267,7 @@ fun BatchTagDialog(
                     AppTextField(album, { album = it }, "Album")
                     AppTextField(albumArtist, { albumArtist = it }, "Album artist")
                     AppTextField(genre, { genre = it }, "Genre")
+                    AppTextField(year, { year = it }, "Year")
                     Text("Play history follows a song's title and artist, so changing the artist moves its history with it.", style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -263,9 +276,9 @@ fun BatchTagDialog(
             AppButton(
                 onClick = {
                     busy = true
-                    onApply(artist.trim().ifEmpty { null }, album.trim().ifEmpty { null }, albumArtist.trim().ifEmpty { null }, genre.trim().ifEmpty { null }) { msg -> toast(msg); onDismiss() }
+                    onApply(artist.trim().ifEmpty { null }, album.trim().ifEmpty { null }, albumArtist.trim().ifEmpty { null }, genre.trim().ifEmpty { null }, year.trim().ifEmpty { null }) { msg -> toast(msg); onDismiss() }
                 },
-                enabled = allowed && !busy && (artist.isNotBlank() || album.isNotBlank() || albumArtist.isNotBlank() || genre.isNotBlank()),
+                enabled = allowed && !busy && (artist.isNotBlank() || album.isNotBlank() || albumArtist.isNotBlank() || genre.isNotBlank() || year.isNotBlank()),
             ) { Text(if (busy) "Saving…" else "Apply") }
         },
         dismissButton = { AppButton(onClick = { if (!busy) onDismiss() }, tonal = true) { Text("Cancel") } },

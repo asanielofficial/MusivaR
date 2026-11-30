@@ -19,6 +19,7 @@ object MediaStoreLoader {
             MediaStore.Audio.Media.DATA,
             MediaStore.Audio.Media.TRACK,
             MediaStore.Audio.Media.DATE_ADDED,
+            MediaStore.Audio.Media.YEAR,
         ) + (if (android.os.Build.VERSION.SDK_INT >= 30) arrayOf("album_artist", "genre") else emptyArray())
         context.contentResolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
@@ -35,6 +36,7 @@ object MediaStoreLoader {
             val iDur = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
             val iData = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
             val iTrack = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
+            val iYear = c.getColumnIndex(MediaStore.Audio.Media.YEAR)
             val iAdded = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
             val iAlbumArtist = c.getColumnIndex("album_artist")
             val iGenre = c.getColumnIndex("genre")
@@ -53,6 +55,8 @@ object MediaStoreLoader {
                         durationMs = c.getLong(iDur),
                         folder = File(path).parent ?: "",
                         trackNo = c.getInt(iTrack) % 1000, // MediaStore packs disc number in thousands
+                        disc = c.getInt(iTrack) / 1000,
+                        year = if (iYear >= 0) c.getInt(iYear).takeIf { it in 1000..3000 } ?: 0 else 0,
                         dateAdded = c.getLong(iAdded),
                         albumArtist = (if (iAlbumArtist >= 0) c.getString(iAlbumArtist) else null)?.takeUnless { it == "<unknown>" }.orEmpty(),
                         genre = (if (iGenre >= 0) c.getString(iGenre) else null)?.takeUnless { it == "<unknown>" }.orEmpty(),
