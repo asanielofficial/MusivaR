@@ -69,6 +69,7 @@ class DownloadManager(private val context: Context, private val settings: AppSet
         lookingUp = true
         lookupError = null
         lookup = null
+        Ytdl.nightly = settings.ytdlNightly
         scope.launch {
             val r = withContext(Dispatchers.IO) { runCatching { Ytdl.lookup(context, input) } }
             lookingUp = false
@@ -129,6 +130,7 @@ class DownloadManager(private val context: Context, private val settings: AppSet
     private fun ensureWorker() {
         if (worker?.isActive == true) return
         runCatching { ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java)) }
+        Ytdl.nightly = settings.ytdlNightly
         worker = scope.launch {
             while (true) {
                 val job = jobs.firstOrNull { it.status == DlStatus.Queued } ?: break
@@ -162,9 +164,16 @@ class DownloadManager(private val context: Context, private val settings: AppSet
     }
 
     private fun friendly(e: Throwable): String {
-        val m = e.message ?: e.javaClass.simpleName
-        val hint = if (m.contains("Sign in", true) || m.contains("HTTP Error", true) || m.contains("Unable to extract", true) || m.contains("unavailable", true))
-            "  Try Settings → Downloads → Update yt-dlp." else ""
-        return m.lines().lastOrNull { it.isNotBlank() }.orEmpty().take(300) + hint
+        val m = Ytdl.explain(e).ifBlank { e.javaClass.simpleName }
+        val hint = when {
+            m.contains("Sign in", true) || m.contains("bot", true) -> "\nYouTube is asking for a sign-in; try another link or try again later."
+            m.contains("JavaScript runtime", true) -> "\nUpdate yt-dlp in Settings → Downloads."
+            m.contains("HTTP Error", true) || m.contains("Unable to extract", true) || m.contains("unavailable", true) ->
+                "\nyt-dlp was updated automatically; if it keeps failing, try Settings → Downloads → Update yt-dlp (nightly)."
+            m.contains("Unable to resolve host", true) || m.contains("timed out", true) || m.contains("Network is unreachable", true) ->
+                "\nCheck the internet connection."
+            else -> ""
+        }
+        return m + hint
     }
 }

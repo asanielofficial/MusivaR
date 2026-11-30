@@ -113,3 +113,8 @@ Musicolet backups are Blowfish (ECB) encrypted with a fixed key; once decrypted 
 ## Update 8
 - **Playlists tab** now has two sub-tabs under the search bar. *Playlists*: Favorites at the top (star icon), the other smart lists (sparkle), then your playlists, with + New and Import M3U. *Stats*: Listening stats, Most played artists, Most played, Recently played and Never played.
 - **Color setting** (from the updated Classic-Look): Settings > Appearance now has Mode, Theme and Color (Default, Teal, Green, Purple, Red, Orange, Graphite). Color recolours selection, selected text, waveform, title bars, borders and, in Luna and Aero, button outlines and title buttons (Aero also its hover). Backgrounds and normal text stay as the theme has them. Implemented in `ui/Theme.kt` (`withColour`), values in `docs/theming/themes.json` (regenerated with `tools/gen_palettes.py`). The home-screen widget follows the same palette. Not adopted: loadable theme files (needs a file format UI).
+
+## Update 9: yt-dlp reliability
+- yt-dlp is refreshed automatically every 3 days (channel from Settings > Downloads) before a lookup or download, and once more, followed by a retry, when a call fails. An outdated yt-dlp is the usual cause of YouTube failures. Cancelling does not trigger a retry.
+- A download no longer fails when only an extra (thumbnail conversion, info file) errors but the audio file arrived.
+- Errors now show yt-dlp's own `ERROR:` lines (up to 10 lines) with a hint for sign-in, network and extraction problems.

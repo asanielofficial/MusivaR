@@ -26,6 +26,51 @@ class Meta(val title: String, val artist: String, val album: String, val track: 
 object Ytdl {
     private var ready = false
 
+    /** Which yt-dlp channel automatic updates use. Set from the settings before each call. */
+    @Volatile var nightly = false
+
+    @Volatile private var updatedThisRun = false
+    private const val STALE_MS = 3L * 24 * 3600 * 1000
+
+    private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("ytdl", Context.MODE_PRIVATE)
+
+    /** Sites change often and an old yt-dlp is the usual cause of failures, so refresh it every few days. */
+    private fun updateIfStale(ctx: Context) {
+        val last = prefs(ctx).getLong("lastUpdate", 0L)
+        if (System.currentTimeMillis() - last < STALE_MS) return
+        runUpdate(ctx)
+    }
+
+    private fun runUpdate(ctx: Context): String {
+        updatedThisRun = true
+        val msg = runCatching { update(ctx, nightly) }.getOrElse { "Update failed: ${it.message}" }
+        if (!msg.startsWith("Update failed") && !msg.startsWith("This library")) {
+            prefs(ctx).edit().putLong("lastUpdate", System.currentTimeMillis()).apply()
+        }
+        return msg
+    }
+
+    /** Runs [block]; if it fails and yt-dlp has not been updated yet this run, updates it once and tries again. */
+    private fun <T> withUpdateRetry(ctx: Context, cancelled: () -> Boolean = { false }, block: () -> T): T {
+        ensureInit(ctx)
+        if (!updatedThisRun) updateIfStale(ctx)
+        return try {
+            block()
+        } catch (e: Exception) {
+            if (updatedThisRun || cancelled() || e is InterruptedException) throw e
+            runUpdate(ctx)
+            block()
+        }
+    }
+
+    /** The most useful lines of a yt-dlp failure: its "ERROR:" lines, else the last lines. */
+    fun explain(e: Throwable): String {
+        val text = generateSequence(e) { it.cause }.mapNotNull { it.message }.joinToString("\n")
+        val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val errors = lines.filter { it.startsWith("ERROR", true) }
+        return (errors.ifEmpty { lines.takeLast(3) }).joinToString("\n").take(700)
+    }
+
     @Synchronized
     fun ensureInit(ctx: Context) {
         if (ready) return
@@ -40,7 +85,6 @@ object Ytdl {
 
     /** Lists what a URL (video, playlist, album) or a search phrase would download, without downloading it. */
     fun lookup(ctx: Context, input: String): Lookup {
-        ensureInit(ctx)
         val text = input.trim()
         val target = if (looksLikeUrl(text)) text else "ytsearch10:$text"
         val req = YoutubeDLRequest(target)
@@ -48,7 +92,7 @@ object Ytdl {
         req.addOption("--dump-single-json")
         req.addOption("--no-warnings")
         req.addOption("--skip-download")
-        val out = YoutubeDL.getInstance().execute(req, "mdl-lookup", noProgress).out
+        val out = withUpdateRetry(ctx) { YoutubeDL.getInstance().execute(req, "mdl-lookup", noProgress).out }
         val start = out.indexOf('{')
         val end = out.lastIndexOf('}')
         require(start >= 0 && end > start) { "No result" }
@@ -143,10 +187,10 @@ object Ytdl {
         trackOverride: Int?,
         onProgress: (Float, String) -> Unit,
     ): Pair<File, String?> {
-        ensureInit(ctx)
         val work = File(ctx.cacheDir, "ytdl/$jobId")
         work.deleteRecursively()
         work.mkdirs()
+        cancelledJobs.remove(jobId)
         try {
             val fmt = when (settings.dlFormat) { 1 -> "mp3"; 2 -> "flac"; else -> "opus" }
             val req = YoutubeDLRequest(url)
@@ -166,7 +210,14 @@ object Ytdl {
             val cb: (Float, Long, String) -> Unit = { p, eta, _ ->
                 onProgress(p / 100f, if (eta > 0) "$eta s left" else "")
             }
-            YoutubeDL.getInstance().execute(req, "mdl-$jobId", cb)
+            try {
+                withUpdateRetry(ctx, { jobId in cancelledJobs }) { YoutubeDL.getInstance().execute(req, "mdl-$jobId", cb) }
+            } catch (e: Exception) {
+                // A failed extra (thumbnail conversion, info file) makes yt-dlp exit with an error even though the audio
+                // arrived. Carry on when the audio file is there.
+                val got = work.listFiles()?.any { it.name.startsWith("audio.") && it.extension.lowercase() in AUDIO_EXT && !it.name.endsWith(".part") } == true
+                if (!got) throw e
+            }
 
             val audio = work.listFiles()?.firstOrNull { it.name.startsWith("audio.") && it.extension.lowercase() == fmt }
                 ?: work.listFiles()?.firstOrNull { it.name.startsWith("audio.") && it.extension.lowercase() in AUDIO_EXT }
@@ -202,7 +253,10 @@ object Ytdl {
         }
     }
 
+    private val cancelledJobs = java.util.Collections.synchronizedSet(HashSet<Long>())
+
     fun cancel(jobId: Long) {
+        cancelledJobs.add(jobId)
         runCatching { YoutubeDL.getInstance().destroyProcessById("mdl-$jobId") }
     }
 

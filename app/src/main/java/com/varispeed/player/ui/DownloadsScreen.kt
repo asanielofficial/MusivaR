@@ -185,7 +185,7 @@ private fun JobRow(job: DlJob, onCancel: () -> Unit, onRetry: () -> Unit) {
             }
         }
         if ((job.status == DlStatus.Done || job.status == DlStatus.Failed) && job.detail.isNotEmpty()) {
-            Text(job.detail, style = MaterialTheme.typography.bodySmall, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            Text(job.detail, style = MaterialTheme.typography.bodySmall, maxLines = 10, overflow = TextOverflow.Ellipsis)
         }
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (job.status == DlStatus.Queued || job.status == DlStatus.Running) AppButton(onClick = onCancel) { Text("Cancel") }
