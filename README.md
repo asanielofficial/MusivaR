@@ -123,3 +123,7 @@ Musicolet backups are Blowfish (ECB) encrypted with a fixed key; once decrypted 
 - **Search on:** YouTube, YouTube Music or SoundCloud (pasted links still work for any yt-dlp site), 10/25/50 results, and a "Newest uploads first" option for YouTube search. Choices are remembered.
 - **Narrow results:** a filter box (title/uploader, accent-insensitive), length filter (any, up to 10 min, over 10 min for full albums) and sorting by relevance, title, uploader, shortest, longest or most viewed. Results show uploader, length and view count.
 - Selection is by link, so changing filters or sorting keeps what you ticked; "All shown" ticks only what is visible. Playlists still download in their original order.
+
+## Update 11: yt-dlp update and 403 fixes
+- **Update yt-dlp** failed with "collection contains no element matching the predicate": the code could not find the library's update-channel constant and fell back to a call that does not exist. It now takes the channel type from the library's own method signature and finds the stable/nightly value however Kotlin exposes it; if it still can't, the message lists the names it found.
+- **HTTP 403 on download:** that automatic update had been failing silently, leaving an old yt-dlp. Besides fixing the update, a 403 now retries with other YouTube player clients (`tv,android_vr`, then `ios`, then `mweb,web_embedded`), and downloads retry network errors 5 times.

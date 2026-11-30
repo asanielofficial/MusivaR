@@ -209,31 +209,53 @@ object Ytdl {
         cancelledJobs.remove(jobId)
         try {
             val fmt = when (settings.dlFormat) { 1 -> "mp3"; 2 -> "flac"; else -> "opus" }
-            val req = YoutubeDLRequest(url)
-            req.addOption("--no-playlist")
-            req.addOption("-f", "bestaudio/best")
-            req.addOption("-x")
-            req.addOption("--audio-format", fmt)
-            if (fmt == "mp3") req.addOption("--audio-quality", when (settings.dlMp3Quality) { 1 -> "192K"; 2 -> "128K"; else -> "0" })
-            req.addOption("--write-info-json")
-            if (settings.dlCover) {
-                req.addOption("--write-thumbnail")
-                req.addOption("--convert-thumbnails", "jpg")
+            fun request(clients: String?): YoutubeDLRequest {
+                val req = YoutubeDLRequest(url)
+                req.addOption("--no-playlist")
+                req.addOption("-f", "bestaudio/best")
+                req.addOption("-x")
+                req.addOption("--audio-format", fmt)
+                if (fmt == "mp3") req.addOption("--audio-quality", when (settings.dlMp3Quality) { 1 -> "192K"; 2 -> "128K"; else -> "0" })
+                req.addOption("--write-info-json")
+                if (settings.dlCover) {
+                    req.addOption("--write-thumbnail")
+                    req.addOption("--convert-thumbnails", "jpg")
+                }
+                req.addOption("--no-mtime")
+                req.addOption("--no-warnings")
+                req.addOption("--retries", "5")
+                req.addOption("--fragment-retries", "5")
+                if (clients != null) req.addOption("--extractor-args", "youtube:player_client=$clients")
+                req.addOption("-o", work.absolutePath + "/audio.%(ext)s")
+                return req
             }
-            req.addOption("--no-mtime")
-            req.addOption("--no-warnings")
-            req.addOption("-o", work.absolutePath + "/audio.%(ext)s")
             val cb: (Float, Long, String) -> Unit = { p, eta, _ ->
                 onProgress(p / 100f, if (eta > 0) "$eta s left" else "")
             }
-            try {
-                withUpdateRetry(ctx, { jobId in cancelledJobs }) { YoutubeDL.getInstance().execute(req, "mdl-$jobId", cb) }
-            } catch (e: Exception) {
-                // A failed extra (thumbnail conversion, info file) makes yt-dlp exit with an error even though the audio
-                // arrived. Carry on when the audio file is there.
-                val got = work.listFiles()?.any { it.name.startsWith("audio.") && it.extension.lowercase() in AUDIO_EXT && !it.name.endsWith(".part") } == true
-                if (!got) throw e
+            fun haveAudio() = work.listFiles()?.any { it.name.startsWith("audio.") && it.extension.lowercase() in AUDIO_EXT && !it.name.endsWith(".part") } == true
+            // YouTube answers "403 Forbidden" for stream URLs from clients it wants a proof-of-origin token from.
+            // When that happens, try other player clients in turn.
+            var failure: Exception? = null
+            for ((n, clients) in listOf(null, "tv,android_vr", "ios", "mweb,web_embedded").withIndex()) {
+                if (n > 0) {
+                    work.listFiles()?.forEach { it.deleteRecursively() }
+                    onProgress(0f, "Retrying with another method…")
+                }
+                try {
+                    withUpdateRetry(ctx, { jobId in cancelledJobs }) { YoutubeDL.getInstance().execute(request(clients), "mdl-$jobId", cb) }
+                    failure = null
+                    break
+                } catch (e: Exception) {
+                    // A failed extra (thumbnail conversion, info file) makes yt-dlp exit with an error even though the audio
+                    // arrived. Carry on when the audio file is there.
+                    if (haveAudio()) { failure = null; break }
+                    failure = e
+                    val text = generateSequence(e as Throwable) { it.cause }.mapNotNull { it.message }.joinToString(" ")
+                    val forbidden = text.contains("403") || text.contains("Forbidden", true) || text.contains("po token", true)
+                    if (jobId in cancelledJobs || !forbidden) break
+                }
             }
+            failure?.let { throw it }
 
             val audio = work.listFiles()?.firstOrNull { it.name.startsWith("audio.") && it.extension.lowercase() == fmt }
                 ?: work.listFiles()?.firstOrNull { it.name.startsWith("audio.") && it.extension.lowercase() in AUDIO_EXT }
@@ -285,16 +307,17 @@ object Ytdl {
         val yt = YoutubeDL.getInstance()
         val methods = yt.javaClass.methods.filter { it.name == "updateYoutubeDL" }
         if (methods.isEmpty()) return "This library version has no update function."
-        val channel = runCatching {
-            val channelClass = Class.forName("com.yausername.youtubedl_android.YoutubeDL\$UpdateChannel")
-            val name = if (nightly) "NIGHTLY" else "STABLE"
-            channelClass.getField(name).get(null)
-                ?: channelClass.getDeclaredField(name).also { it.isAccessible = true }.get(null)
-        }.getOrNull()
+        val m2 = methods.firstOrNull { it.parameterTypes.size == 2 }
         val result = runCatching {
-            val m2 = methods.firstOrNull { it.parameterTypes.size == 2 }
-            if (m2 != null && channel != null) m2.invoke(yt, ctx.applicationContext, channel)
-            else methods.first { it.parameterTypes.size == 1 }.invoke(yt, ctx.applicationContext)
+            if (m2 != null) {
+                val type = m2.parameterTypes[1]
+                val channel = findChannel(type, nightly)
+                    ?: error("no ${if (nightly) "nightly" else "stable"} channel in ${type.name}: " + channelNames(type))
+                m2.invoke(yt, ctx.applicationContext, channel)
+            } else {
+                val m1 = methods.firstOrNull { it.parameterTypes.size == 1 } ?: error("unknown updateYoutubeDL signature")
+                m1.invoke(yt, ctx.applicationContext)
+            }
         }
         val e = result.exceptionOrNull()
         if (e != null) return "Update failed: " + (e.cause?.message ?: e.message ?: e.javaClass.simpleName)
@@ -304,6 +327,35 @@ object Ytdl {
             r.contains("DONE", ignoreCase = true) -> "yt-dlp updated."
             else -> "Update finished."
         }
+    }
+
+    /** Every way a Kotlin enum/sealed class/object can expose a named constant, as (name, value). */
+    private fun channelValues(type: Class<*>): List<Pair<String, Any>> {
+        val out = ArrayList<Pair<String, Any>>()
+        type.enumConstants?.forEach { out.add((it as Enum<*>).name to it) }
+        for (f in type.fields + type.declaredFields) {
+            if (!java.lang.reflect.Modifier.isStatic(f.modifiers)) continue
+            runCatching { f.isAccessible = true; f.get(null) }.getOrNull()?.let { if (type.isInstance(it)) out.add(f.name to it) }
+        }
+        for (c in type.declaredClasses + type.classes) {
+            val inst = runCatching { c.getField("INSTANCE").get(null) }.getOrNull() ?: continue
+            if (type.isInstance(inst)) out.add(c.simpleName to inst)
+        }
+        val companion = runCatching { type.getField("Companion").get(null) }.getOrNull()
+        if (companion != null) {
+            for (m in companion.javaClass.methods) {
+                if (m.parameterTypes.isNotEmpty() || !m.name.startsWith("get") || !type.isAssignableFrom(m.returnType)) continue
+                runCatching { m.invoke(companion) }.getOrNull()?.let { out.add(m.name.removePrefix("get") to it) }
+            }
+        }
+        return out
+    }
+
+    private fun channelNames(type: Class<*>) = channelValues(type).joinToString { it.first }
+
+    private fun findChannel(type: Class<*>, nightly: Boolean): Any? {
+        val want = if (nightly) "NIGHTLY" else "STABLE"
+        return channelValues(type).firstOrNull { it.first.trim('_').equals(want, ignoreCase = true) }?.second
     }
 
     private val AUDIO_EXT = setOf("opus", "mp3", "flac", "ogg", "m4a", "webm", "wav", "aac")
