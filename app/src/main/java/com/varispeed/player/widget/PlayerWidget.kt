@@ -13,8 +13,7 @@ import com.varispeed.player.R
 import com.varispeed.player.app
 import com.varispeed.player.playback.PlaybackService
 import com.varispeed.player.ui.MainActivity
-import com.varispeed.player.ui.Palettes
-import com.varispeed.player.ui.ThemeMode
+import com.varispeed.player.ui.paletteFor
 import androidx.compose.ui.graphics.toArgb
 
 private const val ACTION_PREV = "com.varispeed.player.widget.PREV"
@@ -33,7 +32,7 @@ internal fun buildWidgetViews(ctx: Context, player: Player?): RemoteViews {
     val v = RemoteViews(ctx.packageName, R.layout.widget_player)
     // Colours come from the current theme: `face` background, `text` for the title and glyphs, `shadow`-tone artist line.
     val th = ctx.app.themeStore.theme
-    val pal = Palettes.of(th.style.id, th.mode == ThemeMode.Dark)
+    val pal = paletteFor(th)
     v.setInt(R.id.widget_root, "setBackgroundColor", pal.face.toArgb())
     v.setTextColor(R.id.widget_title, pal.text.toArgb())
     v.setTextColor(R.id.widget_artist, pal.text.copy(alpha = 0.75f).toArgb())

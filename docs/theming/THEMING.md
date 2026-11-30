@@ -8,13 +8,14 @@ Colour values are in [`themes.json`](themes.json). JUCE apps can use the `classi
 Add `THEMING.md` and `themes.json` to the project, then ask:
 
 > Theme this app by following THEMING.md, using the values in themes.json. Use semantic tokens only,
-> support all three themes in light and dark, and finish by working through the checklist.
+> offer Mode, Theme and Color as separate settings, and finish by working through the checklist.
 
 ## 1. Rules
 
-- Three themes: **Windows Classic** (`classic`, style `bevel`), **Luna (XP style)** (`luna`),
+- Three built-in themes: **Windows Classic** (`classic`, style `bevel`), **Luna (XP style)** (`luna`),
   **Aero (7 style)** (`aero`). Each has a light and a dark version.
-- Theme and mode are two separate settings. Default: `classic`, light.
+- Three separate settings: **Mode** (light, dark), **Theme** (`classic`, `luna`, `aero`) and **Color**
+  (`default`, `teal`, `green`, `purple`, `red`, `orange`, `graphite`). Default: light, `classic`, `default`.
 - A theme is **colours plus a style**. The style decides how edges and surfaces are drawn.
 - Draw controls yourself so each theme matches on every OS.
 - Components read tokens by role. Put colour literals only in the theme file and the fixed values in section 4.
@@ -61,7 +62,25 @@ Add `THEMING.md` and `themes.json` to the project, then ask:
 | `buttonBottom` | #c0c0c0 | #3c3c3c | #e3e1d4 | #3c3a33 | #d2d2d2 | #33363c |
 | `hover` | #c0c0c0 | #3c3c3c | #f8b331 | #c98f24 | #3c7fb1 | #4f9fd6 |
 
+Optional tokens override a fixed value from section 4 when a theme sets them: `buttonOutline`, `hoverTop`,
+`hoverBottom`, `closeButton`, `titleButton`, `titleGlyph`, `tooltip`, `tooltipText`, `tooltipOutline`.
+
 A palette is **dark** when `sqrt(0.241 r² + 0.691 g² + 0.068 b²) < 0.5` for `face` (channels 0 to 1).
+
+### Color
+
+Color values are under `colours` in `themes.json`. `default` changes nothing. Otherwise, starting from the
+palette for the chosen theme and mode:
+
+1. `selection` = the color. `selectionText` = white or black, whichever contrasts more.
+   `wave` = the color, or `brighter(color, 0.5)` in dark mode.
+2. `strength` = `min(1, 2 × HSB saturation of the color)`.
+3. `tint(c)` = the color's hue, saturation `c.saturation × strength`, with HSB brightness adjusted until the
+   relative luminance equals that of `c`. If full brightness is still too dark, lower the saturation.
+4. Apply `tint` to `title1`, `title2` and `border`. If `titleText` now contrasts less than 3:1 with either
+   title color, replace it with white or black.
+5. In `luna` and `aero`, also tint the button outline and title buttons; in `aero`, also `hover` and the
+   hover gradient. Starting values are the fixed ones in section 4.
 
 ## 3. Metrics
 
@@ -127,10 +146,10 @@ Fields, lists and trees are sunken. Menus, dialogs, window frames and table head
 
 ## 5. Settings and menus
 
-- Save `theme` (string id) and `darkMode` (boolean). Load and apply them before the first window appears.
-- Menu: **Options > Theme** submenu with the three names, **Options > Dark Mode** as a checkable item,
+- Save `theme` (string id), `darkMode` (boolean) and `colour` (string id). Load and apply them before the first window appears.
+- Menu: **Options > Theme** and **Options > Color** submenus, **Options > Dark Mode** as a checkable item,
   and **Options > Preferences...** (Ctrl+, or Cmd+,).
-- Preferences has a **Themes** tab: **Mode** (Light, Dark), then **Theme**, then a live preview showing a
+- Preferences has a **Themes** tab: **Mode** (Light, Dark), then **Theme**, then **Color**, then a live preview showing a
   title bar, a list with one selected row and a button.
 - Choosing in Preferences changes only the preview until **OK** or **Apply**. **Cancel** discards.
   Menu choices apply at once.
@@ -141,7 +160,7 @@ Fields, lists and trees are sunken. Menus, dialogs, window frames and table head
 2. Map each token to a variable. Keep the names.
 3. Write two primitives first: `edge(rect, sunken)` and `raised(rect, pressed, hovered)`.
 4. Build every control from those two and the tokens.
-5. Add the two settings, the menu and the Themes tab.
+5. Add the three settings, the menu and the Themes tab.
 
 | Toolkit | Tokens | Drawing |
 |---|---|---|
@@ -173,16 +192,22 @@ CSS for the classic light button and field:
 [data-theme="classic"] input { background: var(--window); color: var(--text); border: 0; padding: 4px; }
 ```
 
-## 7. Adding a theme
+## 7. Customising
 
-Give it an id, a name, a style and all 17 colours for **both** modes. Add it to `themes.json` and, for JUCE,
-to both lists in `classic_Look.h` at the same position. The two files are not synchronised automatically.
+- Let users and projects add themes without editing code: load files shaped like `themes.json`.
+- A theme file may name a `base` theme and override only some colours. Validate the whole file before
+  applying any of it, and report unknown token names.
+- An `accent` colour sets `selection`, picks black or white for `selectionText` by contrast, and sets
+  `wave` (`brighter(accent, 0.5)` in dark palettes).
+- Keep font size, typeface, corner radius and scrollbar width as settings next to the palettes.
+- A theme needs a light and a dark version. The built-in values in `themes.json` and in `classic_Look.h`
+  are checked against each other by the module's tests.
 
 ## 8. Checklist
 
-- [ ] All six combinations render every control, including disabled, hover and pressed states.
+- [ ] Every Mode, Theme and Color combination renders each control, including disabled, hover and pressed states.
 - [ ] Switching updates every open window, menu and dialog at once.
-- [ ] The choice survives a restart; a bad saved id falls back to `classic`.
+- [ ] All three choices survive a restart; a bad saved id falls back to `classic` or `default`.
 - [ ] No stray colour literals in component code.
 - [ ] Custom-drawn content and cached text colours refresh on switch.
 - [ ] Keyboard focus is visible. These recipes do not define a focus style, so choose one per project.

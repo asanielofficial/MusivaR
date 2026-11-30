@@ -49,6 +49,8 @@ data class AppTheme(
     val tabLabels: Boolean = true,
     /** Multiplies all text sizes. */
     val textScale: Float = 1f,
+    /** The Color setting: id from [ThemeColours]. "default" keeps the theme's own colours. */
+    val colour: String = "default",
 )
 
 class ThemeStore(private val prefs: SharedPreferences) {
@@ -60,6 +62,7 @@ class ThemeStore(private val prefs: SharedPreferences) {
         prefs.edit()
             .putString(K_THEME, t.style.id)
             .putBoolean(K_DARK, t.mode == ThemeMode.Dark)
+            .putString("colour", t.colour)
             .putBoolean("t_tablabels", t.tabLabels)
             .putFloat("t_textscale", t.textScale)
             .apply()
@@ -70,6 +73,7 @@ class ThemeStore(private val prefs: SharedPreferences) {
         return AppTheme(
             mode = if (prefs.getBoolean(K_DARK, false)) ThemeMode.Dark else ThemeMode.Light,
             style = ThemeStyle.fromId(prefs.getString(K_THEME, null)),
+            colour = ThemeColours.find(prefs.getString("colour", null)).id,
             tabLabels = prefs.getBoolean("t_tablabels", d.tabLabels),
             textScale = prefs.getFloat("t_textscale", d.textScale).coerceIn(0.8f, 1.4f),
         )
@@ -90,6 +94,10 @@ object Fixed {
     val titleBtnLuna = Color(0xFF2F6FEA)
     val titleBtnAeroLight = Color(0xFFBDD3EA)
     val titleBtnAeroDark = Color(0xFF46627F)
+    val aeroHoverTopLight = Color(0xFFEAF6FD)
+    val aeroHoverBottomLight = Color(0xFFA7D9F5)
+    val aeroHoverTopDark = Color(0xFF40637F)
+    val aeroHoverBottomDark = Color(0xFF27465F)
     val white = Color.White
     val black = Color.Black
 }
@@ -119,9 +127,88 @@ class Luna(val style: ThemeStyle, val dark: Boolean, val p: Palette) {
 
 val LocalLuna = staticCompositionLocalOf { Luna(ThemeStyle.Classic, false, Palettes.classicLight) }
 
-fun buildLuna(t: AppTheme): Luna {
+fun buildLuna(t: AppTheme): Luna = Luna(t.style, t.mode == ThemeMode.Dark, paletteFor(t))
+
+/** The palette for all three settings: mode, theme and Color. */
+fun paletteFor(t: AppTheme): Palette {
     val dark = t.mode == ThemeMode.Dark
-    return Luna(t.style, dark, Palettes.of(t.style.id, dark))
+    val base = Palettes.of(t.style.id, dark)
+    val colour = ThemeColours.find(t.colour).value ?: return base
+    return withColour(base, t.style, dark, colour)
+}
+
+// ---- The Color setting (THEMING.md, "Color") ---------------------------------------------------
+
+private fun linear(v: Float) = if (v <= 0.04045f) v / 12.92f else Math.pow(((v + 0.055f) / 1.055f).toDouble(), 2.4).toFloat()
+
+/** WCAG relative luminance. */
+private fun relLum(c: Color) = 0.2126f * linear(c.red) + 0.7152f * linear(c.green) + 0.0722f * linear(c.blue)
+
+private fun contrast(a: Color, b: Color): Float {
+    val x = relLum(a); val y = relLum(b)
+    return (maxOf(x, y) + 0.05f) / (minOf(x, y) + 0.05f)
+}
+
+/** HSB components of [c]: hue 0..1, saturation 0..1, brightness 0..1. */
+private fun hsb(c: Color): FloatArray {
+    val mx = maxOf(c.red, c.green, c.blue); val mn = minOf(c.red, c.green, c.blue)
+    val d = mx - mn
+    val h = when {
+        d == 0f -> 0f
+        mx == c.red -> ((c.green - c.blue) / d).let { if (it < 0) it + 6f else it } / 6f
+        mx == c.green -> ((c.blue - c.red) / d + 2f) / 6f
+        else -> ((c.red - c.green) / d + 4f) / 6f
+    }
+    return floatArrayOf(h, if (mx == 0f) 0f else d / mx, mx)
+}
+
+private fun fromHsb(h: Float, s: Float, v: Float, alpha: Float = 1f): Color {
+    val hh = (h - kotlin.math.floor(h)) * 6f
+    val i = hh.toInt(); val f = hh - i
+    val p = v * (1 - s); val q = v * (1 - s * f); val t = v * (1 - s * (1 - f))
+    return when (i % 6) {
+        0 -> Color(v, t, p, alpha); 1 -> Color(q, v, p, alpha); 2 -> Color(p, v, t, alpha)
+        3 -> Color(p, q, v, alpha); 4 -> Color(t, p, v, alpha); else -> Color(v, p, q, alpha)
+    }
+}
+
+/** [c] with another hue and saturation at the same luminance. Too-dark hues give up saturation instead. */
+private fun sameLuminance(c: Color, hue: Float, sat: Float): Color {
+    val target = relLum(c)
+    val fade = relLum(fromHsb(hue, sat, 1f)) < target
+    fun trial(x: Float) = if (fade) fromHsb(hue, sat * (1f - x), 1f) else fromHsb(hue, sat, x)
+    var low = 0f; var high = 1f
+    repeat(16) { val mid = (low + high) / 2f; if (relLum(trial(mid)) < target) low = mid else high = mid }
+    return trial((low + high) / 2f).copy(alpha = c.alpha)
+}
+
+private fun orElse(c: Color, fallback: Color) = if (c == Color.Unspecified) fallback else c
+
+/** Recolours any theme: selection, its text, the waveform, title bars, field borders and (luna, aero) button accents. */
+fun withColour(original: Palette, style: ThemeStyle, dark: Boolean, colour: Color): Palette {
+    val strength = minOf(1f, hsb(colour)[1] * 2f) // muted for greyish colours
+    val hue = hsb(colour)[0]
+    fun tint(c: Color) = sameLuminance(c, hue, hsb(c)[1] * strength)
+    val selText = if (contrast(colour, Fixed.white) >= contrast(colour, Fixed.black)) Fixed.white else Fixed.black
+    var p = original.copy(selection = colour, selectionText = selText, wave = if (dark) brighter(colour, 0.5f) else colour)
+    p = p.copy(title1 = tint(original.title1), title2 = tint(original.title2), border = tint(original.border))
+    fun worst(text: Color) = minOf(contrast(text, p.title1), contrast(text, p.title2))
+    if (worst(p.titleText) < 3f) p = p.copy(titleText = if (worst(Fixed.white) >= worst(Fixed.black)) Fixed.white else Fixed.black)
+    val luna = style == ThemeStyle.Luna
+    val aero = style == ThemeStyle.Aero
+    if (luna || aero) {
+        val outline = if (luna) (if (dark) Fixed.lunaOutlineDark else Fixed.lunaOutlineLight) else original.dark
+        val button = if (luna) Fixed.titleBtnLuna else if (dark) Fixed.titleBtnAeroDark else Fixed.titleBtnAeroLight
+        p = p.copy(buttonOutline = tint(orElse(original.buttonOutline, outline)), titleButton = tint(orElse(original.titleButton, button)))
+    }
+    if (aero) { // luna keeps its contrasting hover ring
+        p = p.copy(
+            hover = tint(original.hover),
+            hoverTop = tint(orElse(original.hoverTop, if (dark) Fixed.aeroHoverTopDark else Fixed.aeroHoverTopLight)),
+            hoverBottom = tint(orElse(original.hoverBottom, if (dark) Fixed.aeroHoverBottomDark else Fixed.aeroHoverBottomLight)),
+        )
+    }
+    return p
 }
 
 private fun contrastRatio(a: Color, b: Color): Float {
@@ -156,7 +243,7 @@ private fun schemeFor(l: Luna): ColorScheme {
 @Composable
 fun MusivaRTheme(store: ThemeStore, content: @Composable () -> Unit) {
     val t = store.theme
-    val luna = remember(t.mode, t.style) { buildLuna(t) }
+    val luna = remember(t.mode, t.style, t.colour) { buildLuna(t) }
     val scheme = remember(luna) { schemeFor(luna) }
     val dark = luna.dark
 

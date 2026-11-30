@@ -142,6 +142,7 @@ fun Modifier.raisedSurface(pressed: Boolean = false, shape: Shape? = null): Modi
         Brush.verticalGradient(listOf(top, bottom))
     }
     val outline = when {
+        p.buttonOutline != Color.Unspecified -> p.buttonOutline // set by the Color setting or the theme
         l.style == ThemeStyle.Aero -> p.dark
         l.dark -> Fixed.lunaOutlineDark
         else -> Fixed.lunaOutlineLight
@@ -333,6 +334,7 @@ fun TitleIconButton(onClick: () -> Unit, modifier: Modifier = Modifier, content:
         return
     }
     val base = when {
+        l.p.titleButton != Color.Unspecified -> l.p.titleButton
         l.style == ThemeStyle.Luna -> Fixed.titleBtnLuna
         l.dark -> Fixed.titleBtnAeroDark
         else -> Fixed.titleBtnAeroLight

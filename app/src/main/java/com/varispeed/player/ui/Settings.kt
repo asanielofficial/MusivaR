@@ -103,8 +103,10 @@ private fun AppearanceTab(store: ThemeStore) {
         ChipRow(ThemeMode.entries, t.mode, { it.label }) { store.update(t.copy(mode = it)); app.widgetUpdater.refresh() }
         Text("Theme", style = MaterialTheme.typography.bodyMedium)
         ChipRow(ThemeStyle.entries, t.style, { it.label }) { store.update(t.copy(style = it)); app.widgetUpdater.refresh() }
+        Text("Color", style = MaterialTheme.typography.bodyMedium)
+        ChipRow(ThemeColours.all, ThemeColours.find(t.colour), { it.label }) { store.update(t.copy(colour = it.id)); app.widgetUpdater.refresh() }
         Text(
-            "Each theme has a light and a dark version. The choice applies everywhere at once, including the home-screen widget.",
+            "Color changes the highlights, title bars and borders of any theme. Each theme has a light and a dark version. The choice applies everywhere at once, including the home-screen widget.",
             style = MaterialTheme.typography.bodySmall,
         )
     }

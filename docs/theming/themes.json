@@ -131,5 +131,37 @@
         "hover": "#4f9fd6"
       }
     }
+  ],
+  "colours": [
+    {
+      "id": "teal",
+      "name": "Teal",
+      "value": "#0f7c80"
+    },
+    {
+      "id": "green",
+      "name": "Green",
+      "value": "#3a7d32"
+    },
+    {
+      "id": "purple",
+      "name": "Purple",
+      "value": "#6b3fa0"
+    },
+    {
+      "id": "red",
+      "name": "Red",
+      "value": "#b03038"
+    },
+    {
+      "id": "orange",
+      "name": "Orange",
+      "value": "#b35c00"
+    },
+    {
+      "id": "graphite",
+      "name": "Graphite",
+      "value": "#5f6368"
+    }
   ]
 }

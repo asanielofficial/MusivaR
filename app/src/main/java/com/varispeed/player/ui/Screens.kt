@@ -38,6 +38,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -516,6 +517,7 @@ private fun PlaylistsTab(
     onArtistRank: () -> Unit,
     onOpen: (PlaylistEntity) -> Unit,
 ) {
+    var sub by rememberSaveable { mutableIntStateOf(0) } // 0 Playlists, 1 Stats
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<PlaylistEntity?>(null) }
     var exporting by remember { mutableStateOf<PlaylistEntity?>(null) }
@@ -523,9 +525,11 @@ private fun PlaylistsTab(
     val playlists = remember(all, query) {
         if (tokens.isEmpty()) all else all.filter { matchesAll(normalizeForSearch(it.name), tokens) }
     }
-    val smart = remember(query) {
-        if (tokens.isEmpty()) SmartKind.entries else SmartKind.entries.filter { matchesAll(normalizeForSearch(it.label), tokens) }
-    }
+    val statKinds = setOf(SmartKind.MostPlayed, SmartKind.RecentlyPlayed, SmartKind.NeverPlayed)
+    fun smartIn(group: List<SmartKind>) =
+        if (tokens.isEmpty()) group else group.filter { matchesAll(normalizeForSearch(it.label), tokens) }
+    val smart = remember(query) { smartIn(SmartKind.entries.filter { it !in statKinds }) } // Favorites first
+    val statSmart = remember(query) { smartIn(SmartKind.entries.filter { it in statKinds }) }
     val showStatsRow = tokens.isEmpty() || matchesAll("listening stats", tokens)
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -539,26 +543,35 @@ private fun PlaylistsTab(
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            SearchField(query, onQuery, "Search playlists", Modifier.weight(1f))
-            AppButton(onClick = { creating = true }, Modifier.padding(start = 8.dp)) { Text("+ New") }
+            SearchField(query, onQuery, if (sub == 0) "Search playlists" else "Search stats", Modifier.weight(1f))
+            if (sub == 0) AppButton(onClick = { creating = true }, Modifier.padding(start = 8.dp)) { Text("+ New") }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AppTabs(listOf("Playlists", "Stats"), sub, { sub = it })
+        if (sub == 0) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AppButton(onClick = {
                 importLauncher.launch(arrayOf("audio/x-mpegurl", "audio/mpegurl", "application/x-mpegurl", "application/vnd.apple.mpegurl", "text/*", "*/*"))
             }) { Text("Import M3U…") }
         }
-        if (all.isEmpty() && tokens.isEmpty()) Text("No playlists yet. Tap + New, import an M3U, or use a song's menu → Add to playlist.", Modifier.padding(16.dp))
+        if (sub == 0 && all.isEmpty() && tokens.isEmpty()) Text("No playlists yet. Tap + New, import an M3U, or use a song's menu → Add to playlist.", Modifier.padding(16.dp))
         LazyColumn(Modifier.weight(1f)) {
-            items(smart, key = { "smart-" + it.name }) { k ->
+            items(if (sub == 0) smart else statSmart, key = { "smart-" + it.name }) { k ->
                 ListItem(
                     headlineContent = { Text(k.label) },
                     supportingContent = { Text(k.blurb, maxLines = 1) },
-                    leadingContent = { Icon(Icons.Filled.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary) },
+                    leadingContent = {
+                        val icon = when (k) {
+                            SmartKind.Favorites -> Icons.Filled.Star
+                            in statKinds -> Icons.Filled.BarChart
+                            else -> Icons.Filled.AutoAwesome
+                        }
+                        Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+                    },
                     colors = rowColors(),
                     modifier = Modifier.clickable { onSmart(k) },
                 )
             }
-            if (showStatsRow) item(key = "artist-rank") {
+            if (sub == 1 && statSmart.isEmpty() && !showStatsRow) item(key = "nomatch-stats") { NoMatches() }
+            if (sub == 1 && showStatsRow) item(key = "artist-rank") {
                 ListItem(
                     headlineContent = { Text("Most played artists") },
                     supportingContent = { Text("Ranking with each artist's share, all time or recent", maxLines = 1) },
@@ -567,7 +580,7 @@ private fun PlaylistsTab(
                     modifier = Modifier.clickable { onArtistRank() },
                 )
             }
-            if (showStatsRow) item(key = "stats") {
+            if (sub == 1 && showStatsRow) item(key = "stats") {
                 ListItem(
                     headlineContent = { Text("Listening stats") },
                     supportingContent = { Text("Totals, last 14 days, top songs, artists and albums", maxLines = 1) },
@@ -576,8 +589,8 @@ private fun PlaylistsTab(
                     modifier = Modifier.clickable { onStats() },
                 )
             }
-            if (all.isNotEmpty() && playlists.isEmpty()) item(key = "nomatch") { NoMatches() }
-            items(playlists, key = { it.id }) { p ->
+            if (sub == 0 && all.isNotEmpty() && playlists.isEmpty()) item(key = "nomatch") { NoMatches() }
+            items(if (sub == 0) playlists else emptyList(), key = { it.id }) { p ->
                 ListItem(
                     headlineContent = { Text(p.name) },
                     leadingContent = { Icon(Icons.AutoMirrored.Filled.QueueMusic, null) },
