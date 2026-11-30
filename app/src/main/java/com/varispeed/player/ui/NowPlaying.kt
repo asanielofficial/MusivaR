@@ -33,6 +33,7 @@ import com.varispeed.player.data.EXTRA_STATS_KEY
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
@@ -115,6 +116,7 @@ fun MiniPlayer(ui: PlayerUi, onClick: () -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 /** Compact, non-scrolling player: the cover takes whatever space is left; varispeed lives in a dropdown at the bottom. */
 @Composable
 fun NowPlaying(
@@ -125,8 +127,11 @@ fun NowPlaying(
     onOpenAlbum: (Long, String) -> Unit,
     onAddToPlaylist: (String) -> Unit,
     onEditTags: (String) -> Unit,
+    onReplaceCover: (path: String, bytes: ByteArray, wholeAlbum: Boolean) -> Unit,
     onClose: () -> Unit,
 ) {
+    var showCover by remember { mutableStateOf(false) }
+    var replacingCover by remember { mutableStateOf(false) }
     var loopA by remember { mutableStateOf<Long?>(null) }
     var loopB by remember { mutableStateOf<Long?>(null) }
     var menu by remember { mutableStateOf(false) }
@@ -135,11 +140,27 @@ fun NowPlaying(
     var showSleep by remember { mutableStateOf(false) }
     val app = LocalContext.current.app
     val timer = app.sleepTimer
-    androidx.activity.compose.BackHandler(enabled = showQueue) { showQueue = false }
+    androidx.activity.compose.BackHandler(enabled = showQueue && !showCover) { showQueue = false }
     val player = ui.player
     val luna = LocalLuna.current
 
+    if (replacingCover) {
+        ReplaceCoverFlow(
+            onApply = { bytes, whole -> replacingCover = false; ui.item?.mediaId?.let { onReplaceCover(it, bytes, whole) } },
+            onDismiss = { replacingCover = false },
+        )
+    }
+
     AppBackground(Modifier.pointerInput(Unit) {}) {
+        if (showCover) {
+            val mi = ui.item
+            CoverViewer(
+                key = mi?.mediaId ?: "", uri = mi?.localConfiguration?.uri, folder = mi?.mediaId?.let { File(it).parent },
+                title = mi?.mediaMetadata?.albumTitle?.toString()?.ifBlank { null } ?: mi?.mediaMetadata?.title?.toString() ?: "Cover",
+                onClose = { showCover = false },
+            )
+            return@AppBackground
+        }
         if (showQueue) {
             QueueView(ui, onSaveQueue, onBack = { showQueue = false }, modifier = Modifier.systemBarsPadding())
             return@AppBackground
@@ -226,6 +247,10 @@ fun NowPlaying(
                         folder = File(mi.mediaId).parent,
                         size = side,
                         loadSize = 320.dp,
+                        modifier = Modifier.combinedClickable(
+                            onClick = { showCover = true },
+                            onLongClick = { replacingCover = true },
+                        ),
                     )
                 }
             }
@@ -449,8 +474,37 @@ private fun NudgeButton(label: String, modifier: Modifier, tonal: Boolean = fals
 fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val player = ui.player
     val luna = LocalLuna.current
+    val exo = LocalContext.current.app.player
     val items = remember(ui.queueVersion) { List(player.mediaItemCount) { player.getMediaItemAt(it) } }
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = ui.currentIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0)))
+    // With shuffle on the list is in play order, so you see what comes next; otherwise it is the queue order.
+    val order: List<Int> = remember(ui.queueVersion, ui.shuffle) {
+        if (!ui.shuffle || items.isEmpty()) items.indices.toList()
+        else {
+            val tl = player.currentTimeline
+            val out = ArrayList<Int>()
+            var i = tl.getFirstWindowIndex(true)
+            while (i != androidx.media3.common.C.INDEX_UNSET && out.size < items.size) {
+                out.add(i); i = tl.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, true)
+            }
+            if (out.size == items.size) out else items.indices.toList()
+        }
+    }
+    /** Moves the song at list position [from] to position [to]; in shuffle order this edits the shuffle order. */
+    fun moveRow(from: Int, to: Int) {
+        if (from == to || from !in order.indices || to !in order.indices) return
+        if (ui.shuffle) {
+            val m = order.toMutableList()
+            m.add(to, m.removeAt(from))
+            exo.setShuffleOrder(androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder(m.toIntArray(), System.nanoTime()))
+        } else player.moveMediaItem(from, to)
+    }
+    val curPos = order.indexOf(ui.currentIndex).coerceAtLeast(0)
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = curPos.coerceIn(0, (items.size - 1).coerceAtLeast(0)))
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    var dragFrom by remember { mutableStateOf(-1) }   // list position being dragged, -1 when idle
+    var dragDy by remember { mutableStateOf(0f) }
+    var rowH by remember { mutableStateOf(1f) }
+    val dragTo = if (dragFrom < 0) -1 else (dragFrom + Math.round(dragDy / rowH)).coerceIn(0, (items.size - 1).coerceAtLeast(0))
     var headerMenu by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
     var showQueues by remember { mutableStateOf(false) }
@@ -477,8 +531,8 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
                             text = { Text("Clear upcoming songs") },
                             onClick = {
                                 headerMenu = false
-                                val next = player.currentMediaItemIndex + 1
-                                if (next < player.mediaItemCount) player.removeMediaItems(next, player.mediaItemCount)
+                                // Upcoming = everything after the current song in the order shown; remove from the end so indices stay valid.
+                                order.drop(curPos + 1).sortedDescending().forEach { player.removeMediaItem(it) }
                             },
                         )
                     }
@@ -486,10 +540,18 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
             }
         }
         LazyColumn(state = listState, modifier = Modifier.weight(1f).padding(if (luna.enabled) 6.dp else 0.dp).sunkenPanel()) {
-            itemsIndexed(items) { i, mi ->
+            itemsIndexed(order, key = { _, idx -> items[idx].mediaId + "#" + idx }) { pos, idx ->
+                val mi = items[idx]
                 var menu by remember { mutableStateOf(false) }
-                var dragY by remember { mutableStateOf(0f) }
-                var rowH by remember { mutableStateOf(1) }
+                // Other rows slide aside while one is dragged: those between the old and new place shift by one row.
+                val shift = when {
+                    dragFrom < 0 || pos == dragFrom -> 0f
+                    dragFrom < pos && pos <= dragTo -> -rowH
+                    dragTo <= pos && pos < dragFrom -> rowH
+                    else -> 0f
+                }
+                val animShift by androidx.compose.animation.core.animateFloatAsState(shift, label = "rowShift")
+                val dragging = pos == dragFrom
                 ListItem(
                     headlineContent = { Text(mi.mediaMetadata.title?.toString() ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = { Text(mi.mediaMetadata.artist?.toString() ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -498,21 +560,25 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
                             // Long-press the handle and drag to reorder.
                             Icon(
                                 Icons.Filled.DragHandle, "Drag to reorder",
-                                Modifier.size(28.dp).pointerInput(items.size, i) {
+                                Modifier.size(28.dp).pointerInput(order, pos) {
                                     detectDragGesturesAfterLongPress(
-                                        onDrag = { change, amount -> change.consume(); dragY += amount.y },
-                                        onDragEnd = {
-                                            val to = (i + Math.round(dragY / rowH)).coerceIn(0, items.size - 1)
-                                            dragY = 0f
-                                            if (to != i) player.moveMediaItem(i, to)
+                                        onDragStart = {
+                                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                            dragFrom = pos; dragDy = 0f
                                         },
-                                        onDragCancel = { dragY = 0f },
+                                        onDrag = { change, amount -> change.consume(); dragDy += amount.y },
+                                        onDragEnd = {
+                                            val to = dragTo
+                                            dragFrom = -1; dragDy = 0f
+                                            moveRow(pos, to)
+                                        },
+                                        onDragCancel = { dragFrom = -1; dragDy = 0f },
                                     )
                                 },
                             )
                             Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) {
-                                if (i == ui.currentIndex) Icon(Icons.Filled.PlayArrow, "Current", tint = MaterialTheme.colorScheme.primary)
-                                else Text("${i + 1}", style = MaterialTheme.typography.bodySmall)
+                                if (idx == ui.currentIndex) Icon(Icons.Filled.PlayArrow, "Current", tint = MaterialTheme.colorScheme.primary)
+                                else Text("${pos + 1}", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     },
@@ -524,25 +590,21 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
                                     text = { Text("Play next") },
                                     onClick = {
                                         menu = false
-                                        val cur = player.currentMediaItemIndex
-                                        if (i != cur) player.moveMediaItem(i, if (i > cur) cur + 1 else cur)
+                                        if (pos != curPos) moveRow(pos, if (pos > curPos) curPos + 1 else curPos)
                                     },
                                 )
-                                DropdownMenuItem(text = { Text("Move up") }, onClick = { menu = false; if (i > 0) player.moveMediaItem(i, i - 1) })
-                                DropdownMenuItem(
-                                    text = { Text("Move down") },
-                                    onClick = { menu = false; if (i < player.mediaItemCount - 1) player.moveMediaItem(i, i + 1) },
-                                )
-                                DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; player.removeMediaItem(i) })
+                                DropdownMenuItem(text = { Text("Move up") }, onClick = { menu = false; moveRow(pos, pos - 1) })
+                                DropdownMenuItem(text = { Text("Move down") }, onClick = { menu = false; moveRow(pos, pos + 1) })
+                                DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; player.removeMediaItem(idx) })
                             }
                         }
                     },
                     colors = rowColors(),
                     modifier = Modifier
-                        .onSizeChanged { rowH = it.height.coerceAtLeast(1) }
-                        .graphicsLayer { translationY = dragY; alpha = if (dragY != 0f) 0.75f else 1f }
-                        .zIndex(if (dragY != 0f) 1f else 0f)
-                        .clickable { player.seekTo(i, 0L) },
+                        .onSizeChanged { rowH = it.height.coerceAtLeast(1).toFloat() }
+                        .graphicsLayer { translationY = if (dragging) dragDy else animShift; alpha = if (dragging) 0.8f else 1f }
+                        .zIndex(if (dragging) 1f else 0f)
+                        .clickable { player.seekTo(idx, 0L) },
                 )
             }
         }

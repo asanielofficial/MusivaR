@@ -88,6 +88,7 @@ import androidx.media3.common.Player
 import com.varispeed.player.app
 import com.varispeed.player.data.PlaylistEntity
 import com.varispeed.player.data.Song
+import com.varispeed.player.tags.TagEdit
 import com.varispeed.player.data.StatsEntity
 import kotlinx.coroutines.launch
 
@@ -349,6 +350,12 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                 onOpenAlbum = { id, name -> stack = stack + Detail(Kind.Album, id.toString(), name); showPlayer = false },
                 onAddToPlaylist = { path -> songs.firstOrNull { it.path == path }?.let { pickFor = it } },
                 onEditTags = { path -> songs.firstOrNull { it.path == path }?.let { editing = it } },
+                onReplaceCover = { path, bytes, whole ->
+                    songs.firstOrNull { it.path == path }?.let { song ->
+                        val targets = if (whole) songs.filter { it.albumId == song.albumId } else emptyList()
+                        vm.saveTags(song, TagEdit().apply { art = bytes }, targets) { toast(it) }
+                    }
+                },
             ) { showPlayer = false }
         }
 

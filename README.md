@@ -135,3 +135,8 @@ Musicolet backups are Blowfish (ECB) encrypted with a fixed key; once decrypted 
 - **Queue:** long-press the handle at the left of a row and drag to reorder.
 - **Theme consistency:** dialogs use themed buttons, the name field and spinners use the theme, the tag editor's "whole album" box is the themed toggle, dividers use the theme's shade.
 - **Contrast:** where a theme's text falls below 4.5:1 (selected text, title bar text) the background is darkened slightly, or the text turns black, so text stays readable. Other colours follow the spec.
+
+## Update 13
+- **Shuffled queue:** with shuffle on, the queue screen lists songs in the order they will play (numbered by position); with it off, the normal order. Dragging, Move up/down and Play next in shuffle mode edit the shuffle order (the underlying queue is unchanged). "Clear upcoming songs" clears what follows the current song in the order shown. A manual shuffle order lasts until shuffle is toggled again or the queue is rebuilt.
+- **Queue drag:** other rows slide aside live as you drag, with a short buzz on pickup. It does not auto-scroll at the edges yet, so drag in steps or use Move up/down for long moves.
+- **Album art:** tap the cover on Now Playing for a full-screen view with a **Save image** button (JPEG in Pictures/MusivaR). Hold the cover to pick an image and replace it, for this song only or the whole album.

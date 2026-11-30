@@ -42,7 +42,7 @@ class PlayerUi(val player: Player) : Player.Listener {
 
     override fun onEvents(player: Player, events: Player.Events) {
         sync()
-        if (events.contains(Player.EVENT_TIMELINE_CHANGED)) queueVersion++
+        if (events.contains(Player.EVENT_TIMELINE_CHANGED) || events.contains(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)) queueVersion++
     }
 
     fun refreshPosition() {

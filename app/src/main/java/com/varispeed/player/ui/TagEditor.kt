@@ -63,7 +63,7 @@ private fun canWriteFiles(): Boolean =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
 
 /** Embedded art is capped at 1200 px and re-encoded as JPEG so files don't balloon. */
-private suspend fun loadCover(ctx: android.content.Context, uri: Uri): ByteArray? = withContext(Dispatchers.IO) {
+suspend fun loadCover(ctx: android.content.Context, uri: Uri): ByteArray? = withContext(Dispatchers.IO) {
     runCatching {
         val bytes = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
