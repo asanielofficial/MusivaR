@@ -101,3 +101,6 @@ The app follows `docs/theming/THEMING.md` with the values in `docs/theming/theme
 - Tags (title, artist, album, track, cover) come from yt-dlp info and are written with the existing opus/mp3/flac tag writers. Finished files are scanned and the library refreshes.
 - Settings > Downloads: format (Opus/MP3/FLAC), MP3 quality, cover options, folder (default `Music/MusivaR`; needs all-files access, otherwise it falls back to the app's own Music folder), yt-dlp update (stable/nightly).
 - Notes: arm64-v8a only (APK grows by tens of MB), the first lookup unpacks yt-dlp, native libs are stored extracted. Downloading may breach a site's terms; only download what you may.
+
+## Importing Musicolet history
+Musicolet backups are Blowfish (ECB) encrypted with a fixed key; once decrypted they are SQLite/JSON. A converted file (`musicolet-import.json`) is a normal MusivaR backup (v2) whose stats use `title`/`artist` instead of a key, plus `favoriteSongs` and playlists. Import it from Settings > Backup > Import. Counts and last-played merge (higher wins); Musicolet has no per-play timestamps, so day-by-day stats start fresh.

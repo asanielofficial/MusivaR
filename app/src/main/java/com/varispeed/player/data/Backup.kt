@@ -58,7 +58,11 @@ object Backup {
         for (i in 0 until stats.length()) {
             val o = stats.getJSONObject(i)
             // v2 backups carry the history key; v1 backups carry file paths, which we translate via the library.
-            val path = if (o.has("key")) o.getString("key") else byPath[o.getString("path")]?.statsKey ?: continue
+            val path = when {
+                o.has("key") -> o.getString("key")
+                o.has("title") -> statsKeyOf(o.getString("title"), o.optString("artist", "Unknown artist")) // e.g. converted Musicolet history
+                else -> byPath[o.getString("path")]?.statsKey ?: continue
+            }
             val incoming = StatsEntity(
                 path = path,
                 playCount = o.optInt("playCount", 0),
@@ -101,6 +105,10 @@ object Backup {
         val favArr = root.optJSONArray("favorites")
         if (favArr != null && favorites != null) {
             favorites.merge(List(favArr.length()) { favArr.getString(it) }.filter { isStatsKey(it) })
+        }
+        val favSongs = root.optJSONArray("favoriteSongs")
+        if (favSongs != null && favorites != null) {
+            favorites.merge(List(favSongs.length()) { i -> favSongs.getJSONArray(i).let { statsKeyOf(it.getString(0), it.getString(1)) } })
         }
         return statCount to playlistCount
     }
