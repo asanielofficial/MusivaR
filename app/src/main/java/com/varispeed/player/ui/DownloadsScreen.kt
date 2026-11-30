@@ -137,7 +137,7 @@ fun DownloadsScreen(onBack: () -> Unit) {
                 if (mgr.lookingUp) {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            CircularProgressIndicator(Modifier.height(24.dp))
+                            AppSpinner(Modifier.height(24.dp))
                             Text("Looking up… the first time this unpacks yt-dlp and can take a little while.", style = MaterialTheme.typography.bodySmall)
                         }
                     }

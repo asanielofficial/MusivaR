@@ -127,3 +127,11 @@ Musicolet backups are Blowfish (ECB) encrypted with a fixed key; once decrypted 
 ## Update 11: yt-dlp update and 403 fixes
 - **Update yt-dlp** failed with "collection contains no element matching the predicate": the code could not find the library's update-channel constant and fell back to a call that does not exist. It now takes the channel type from the library's own method signature and finds the stable/nightly value however Kotlin exposes it; if it still can't, the message lists the names it found.
 - **HTTP 403 on download:** that automatic update had been failing silently, leaving an old yt-dlp. Besides fixing the update, a 403 now retries with other YouTube player clients (`tv,android_vr`, then `ios`, then `mweb,web_embedded`), and downloads retry network errors 5 times.
+
+## Update 12
+- **Genres:** genre tag (ID3 `TCON`, Vorbis `GENRE`) in the tag editor and batch editor, a new **Genres** tab after Artists (select genres like albums; songs without a genre are listed last), and genre is searchable in Songs. The library cache format changed, so the first launch rescans. Start-tab setting gained "Genres".
+- **Now Playing menu (⋮):** Add to playlist…, Edit tags…, and an A-B loop (set start, set end, clear; markers on the seek bar, cleared on a new song). The loop runs while the player screen is open.
+- **Seek bar:** 48 dp touch target, tap to jump or drag, thicker track and bigger thumb while dragging.
+- **Queue:** long-press the handle at the left of a row and drag to reorder.
+- **Theme consistency:** dialogs use themed buttons, the name field and spinners use the theme, the tag editor's "whole album" box is the themed toggle, dividers use the theme's shade.
+- **Contrast:** where a theme's text falls below 4.5:1 (selected text, title bar text) the background is darkened slightly, or the text turns black, so text stays readable. Other colours follow the spec.

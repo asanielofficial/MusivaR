@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.FileUpload
@@ -95,7 +96,7 @@ enum class SortMode(val label: String) {
     Added("Recently added"), MostPlayed("Most played"), LastPlayed("Last played"),
 }
 
-enum class Kind { Album, Artist, Folder, Playlist, Smart }
+enum class Kind { Album, Artist, Genre, Folder, Playlist, Smart }
 
 data class Detail(val kind: Kind, val key: String, val title: String)
 
@@ -122,6 +123,7 @@ private val NAV = listOf(
     NavItem("Songs", Icons.Filled.MusicNote),
     NavItem("Albums", Icons.Filled.Album),
     NavItem("Artists", Icons.Filled.Person),
+    NavItem("Genres", Icons.Filled.Category),
     NavItem("Folders", Icons.Filled.Folder),
     NavItem("Playlists", Icons.AutoMirrored.Filled.QueueMusic),
 )
@@ -164,6 +166,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
     // One search box per tab; each keeps its text when you switch tabs.
     var albumQuery by rememberSaveable { mutableStateOf("") }
     var artistQuery by rememberSaveable { mutableStateOf("") }
+    var genreQuery by rememberSaveable { mutableStateOf("") }
     var folderQuery by rememberSaveable { mutableStateOf("") }
     var playlistQuery by rememberSaveable { mutableStateOf("") }
     var folderCur by rememberSaveable { mutableStateOf("") }
@@ -202,7 +205,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
     }
 
     // Lowest priority: in the folder tree, Back goes up one folder.
-    BackHandler(enabled = tab == 3 && stack.isEmpty() && folderCur.length > folderRoot.length) {
+    BackHandler(enabled = tab == 4 && stack.isEmpty() && folderCur.length > folderRoot.length) {
         folderCur = folderCur.substringBeforeLast('/', folderRoot)
     }
     BackHandler(enabled = stack.isNotEmpty()) { stack = stack.dropLast(1) }
@@ -281,7 +284,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                         }
 
                         loading && songs.isEmpty() ->
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { AppSpinner() }
 
                         else -> when (tab) {
                             0 -> SongsTab(songs, stats, actions, playList)
@@ -307,7 +310,16 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                                 query = artistQuery, onQuery = { artistQuery = it }, noun = "artists", actions = actions, playList = playList,
                             ) { g -> stack = stack + Detail(Kind.Artist, g.key, g.title) }
 
-                            3 -> FoldersTab(
+                            3 -> GroupList(
+                                remember(songs) {
+                                    songs.groupBy { it.genre.trim() }.map { (g, l) ->
+                                        Group(g, g.ifEmpty { "Unknown genre" }, "${l.size} songs", l.first(), l.sortedWith(compareBy({ it.artist.lowercase() }, { it.album.lowercase() }, { it.trackNo })))
+                                    }.sortedWith(compareBy({ it.key.isEmpty() }, { it.title.lowercase() })) // unknown last
+                                },
+                                query = genreQuery, onQuery = { genreQuery = it }, noun = "genres", actions = actions, playList = playList,
+                            ) { g -> stack = stack + Detail(Kind.Genre, g.key, g.title) }
+
+                            4 -> FoldersTab(
                                 songs, stats, actions, playList,
                                 root = folderRoot, current = folderCur, onOpen = { folderCur = it },
                                 query = folderQuery, onQuery = { folderQuery = it },
@@ -335,6 +347,8 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                 },
                 onOpenArtist = { name -> stack = stack + Detail(Kind.Artist, name, name); showPlayer = false },
                 onOpenAlbum = { id, name -> stack = stack + Detail(Kind.Album, id.toString(), name); showPlayer = false },
+                onAddToPlaylist = { path -> songs.firstOrNull { it.path == path }?.let { pickFor = it } },
+                onEditTags = { path -> songs.firstOrNull { it.path == path }?.let { editing = it } },
             ) { showPlayer = false }
         }
 
@@ -348,7 +362,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
         batch?.let { list ->
             BatchTagDialog(
                 count = list.size,
-                onApply = { artist, album, albumArtist, done -> vm.saveTagsBatch(list, artist, album, albumArtist, done) },
+                onApply = { artist, album, albumArtist, genre, done -> vm.saveTagsBatch(list, artist, album, albumArtist, genre, done) },
                 onDismiss = { batch = null },
                 toast = toast,
             )
@@ -614,8 +628,8 @@ private fun PlaylistsTab(
             onDismissRequest = { deleting = null },
             title = { Text("Delete \"${p.name}\"?") },
             text = { Text("The songs themselves are not deleted.") },
-            confirmButton = { TextButton(onClick = { vm.deletePlaylist(p.id); deleting = null }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+            confirmButton = { AppButton(onClick = { vm.deletePlaylist(p.id); deleting = null }) { Text("Delete") } },
+            dismissButton = { AppButton(onClick = { deleting = null }) { Text("Cancel") } },
         )
     }
 }
@@ -640,6 +654,9 @@ private fun DetailScreen(
         }
         Kind.Artist -> remember(songs, detail, seps) {
             songs.filter { it.artist == detail.key || splitArtists(it.artist, seps).contains(detail.key) }.sortedWith(compareBy({ it.album.lowercase() }, { it.trackNo }))
+        }
+        Kind.Genre -> remember(songs, detail) {
+            songs.filter { it.genre.trim() == detail.key }.sortedWith(compareBy({ it.artist.lowercase() }, { it.album.lowercase() }, { it.trackNo }))
         }
         Kind.Folder -> remember(songs, detail) {
             songs.filter { it.folder == detail.key }.sortedBy { it.path.lowercase() }
@@ -827,13 +844,13 @@ private fun PlaylistPickerDialog(
         title = { Text("Add to playlist") },
         text = {
             LazyColumn {
-                item { TextButton(onClick = { creating = true }) { Text("+ New playlist") } }
+                item { AppButton(onClick = { creating = true }) { Text("+ New playlist") } }
                 items(playlists, key = { it.id }) { p ->
                     ListItem(headlineContent = { Text(p.name) }, colors = rowColors(), modifier = Modifier.clickable { onPick(p) })
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { AppButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 
@@ -843,9 +860,9 @@ fun NameDialog(title: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, placeholder = { Text("Name") }) },
-        confirmButton = { TextButton(onClick = { onConfirm(name) }, enabled = name.isNotBlank()) { Text("Create") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        text = { AppTextField(name, { name = it }, "Name") },
+        confirmButton = { AppButton(onClick = { onConfirm(name) }, enabled = name.isNotBlank()) { Text("Create") } },
+        dismissButton = { AppButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 

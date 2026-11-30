@@ -127,12 +127,12 @@ private fun AppearanceTab(store: ThemeStore) {
         }
         ToggleRow("Show play counts and saved speed", settings.showPlayCounts, { settings.showPlayCounts = it })
         Text("Opens on tab", style = MaterialTheme.typography.bodyMedium)
-        ChipRow(listOf(0, 1, 2, 3, 4), settings.startTab, { START_TABS[it] }) { settings.startTab = it }
+        ChipRow(listOf(0, 1, 2, 3, 4, 5), settings.startTab, { START_TABS[it] }) { settings.startTab = it }
     }
 }
 
 
-private val START_TABS = listOf("Songs", "Albums", "Artists", "Folders", "Playlists")
+private val START_TABS = listOf("Songs", "Albums", "Artists", "Genres", "Folders", "Playlists")
 
 @Composable
 private fun PlaybackTab() {
@@ -257,7 +257,7 @@ private fun AboutTab() {
                 "The slider covers ±12 semitones.",
             style = MaterialTheme.typography.bodySmall,
         )
-        HorizontalDivider()
+        HorizontalDivider(color = LocalLuna.current.p.shadow)
         Text(
             "Pitch readout assumes A4 = 440 Hz: at +1 st the A4 reference becomes 466.2 Hz.",
             style = MaterialTheme.typography.bodySmall,

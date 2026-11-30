@@ -43,6 +43,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -454,5 +462,69 @@ fun AppTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifi
                 Text(label, color = p.text, maxLines = 1, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
             }
         }
+    }
+}
+
+
+/** Progress spinner in the theme's `selection` colour. */
+@Composable
+fun AppSpinner(modifier: Modifier = Modifier) {
+    androidx.compose.material3.CircularProgressIndicator(
+        modifier, color = LocalLuna.current.p.selection, trackColor = androidx.compose.ui.graphics.Color.Transparent,
+    )
+}
+
+/**
+ * Seek bar with a 48 dp touch target: tap anywhere to jump, or drag. Drawn like the slider (sunken track,
+ * `selection` fill, raised thumb) but a little thicker, and it can show A-B loop markers.
+ */
+@Composable
+fun AppSeekBar(
+    fraction: Float,
+    onChange: (Float) -> Unit,
+    onFinish: () -> Unit,
+    modifier: Modifier = Modifier,
+    markA: Float? = null,
+    markB: Float? = null,
+) {
+    val l = LocalLuna.current
+    var widthPx by remember { mutableIntStateOf(1) }
+    var dragging by remember { mutableStateOf(false) }
+    val thumbW = 14.dp
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    fun frac(x: Float) = (x / widthPx.coerceAtLeast(1)).coerceIn(0f, 1f)
+    Box(
+        modifier.fillMaxWidth().height(48.dp)
+            .onSizeChanged { widthPx = it.width }
+            .pointerInput(Unit) {
+                detectTapGestures { offset -> onChange(frac(offset.x)); onFinish() }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { dragging = true; onChange(frac(it.x)) },
+                    onDragEnd = { dragging = false; onFinish() },
+                    onDragCancel = { dragging = false; onFinish() },
+                    onHorizontalDrag = { change, _ -> change.consume(); onChange(frac(change.position.x)) },
+                )
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(Modifier.fillMaxWidth().height(8.dp).background(l.p.window)) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).background(l.p.selection))
+            Box(Modifier.fillMaxSize().bevelBorder(raised = false))
+        }
+        listOf(markA, markB).forEach { m ->
+            if (m != null) {
+                Box(Modifier.fillMaxWidth(m.coerceIn(0f, 1f)).height(20.dp), contentAlignment = Alignment.CenterEnd) {
+                    Box(Modifier.width(3.dp).fillMaxHeight().background(l.p.text))
+                }
+            }
+        }
+        // The thumb sits so its centre follows the fraction.
+        val x = with(density) { (fraction.coerceIn(0f, 1f) * (widthPx - thumbW.toPx())).toDp() }
+        Box(
+            Modifier.offset(x = x).size(width = thumbW, height = if (dragging) 28.dp else 22.dp)
+                .raisedSurface(dragging, if (l.bevel) RectangleShape else RoundedCornerShape(l.radius)),
+        )
     }
 }

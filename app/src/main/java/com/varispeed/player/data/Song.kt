@@ -43,9 +43,11 @@ data class Song(
     val dateAdded: Long,
     /** Album artist tag, empty when the file has none. */
     val albumArtist: String = "",
+    /** Genre tag, empty when the file has none. */
+    val genre: String = "",
 ) {
     /** Lowercased, accent-free "title artist album" used by search. */
-    val searchKey: String = normalizeForSearch("$title $artist $album")
+    val searchKey: String = normalizeForSearch("$title $artist $album $genre")
 
     /** Key for play counts / saved speed. See [statsKeyOf]. */
     val statsKey: String = statsKeyOf(title, artist)

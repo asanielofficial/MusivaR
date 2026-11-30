@@ -74,7 +74,7 @@ fun StatsScreen(
             if (showArtists) MostPlayedArtistsDialog(songs, stats, onDismiss = { showArtists = false }, onOpenArtist = onOpenArtist?.let { f -> { a: String -> showArtists = false; f(a) } })
             val s = summary
             if (s == null) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { AppSpinner() }
             } else {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
                     Overview(s)

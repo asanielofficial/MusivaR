@@ -33,6 +33,11 @@ import com.varispeed.player.data.EXTRA_STATS_KEY
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.platform.LocalContext
@@ -118,8 +123,13 @@ fun NowPlaying(
     onSaveQueue: (String) -> Unit,
     onOpenArtist: (String) -> Unit,
     onOpenAlbum: (Long, String) -> Unit,
+    onAddToPlaylist: (String) -> Unit,
+    onEditTags: (String) -> Unit,
     onClose: () -> Unit,
 ) {
+    var loopA by remember { mutableStateOf<Long?>(null) }
+    var loopB by remember { mutableStateOf<Long?>(null) }
+    var menu by remember { mutableStateOf(false) }
     var pickArtist by remember { mutableStateOf<List<String>?>(null) }
     var showQueue by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
@@ -133,6 +143,17 @@ fun NowPlaying(
         if (showQueue) {
             QueueView(ui, onSaveQueue, onBack = { showQueue = false }, modifier = Modifier.systemBarsPadding())
             return@AppBackground
+        }
+
+        // A-B loop: jump back to A when playback reaches B. A new song clears it.
+        val loopId = ui.item?.mediaId
+        LaunchedEffect(loopId) { loopA = null; loopB = null }
+        LaunchedEffect(loopA, loopB) {
+            val a = loopA; val b = loopB
+            if (a != null && b != null) while (true) {
+                if (player.currentPosition >= b) player.seekTo(a)
+                delay(80)
+            }
         }
 
         LaunchedEffect(Unit) {
@@ -165,6 +186,31 @@ fun NowPlaying(
                     }
                     TitleIconButton(onClick = { showSleep = true }) { Icon(Icons.Filled.Bedtime, "Sleep timer") }
                     TitleIconButton(onClick = { showQueue = true }) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "Queue") }
+                    Box {
+                        TitleIconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Add to playlist…") },
+                                enabled = loopId != null,
+                                onClick = { menu = false; loopId?.let(onAddToPlaylist) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Edit tags…") },
+                                enabled = loopId != null,
+                                onClick = { menu = false; loopId?.let(onEditTags) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Loop: set start (A) here") },
+                                onClick = { menu = false; loopA = player.currentPosition; if ((loopB ?: 0L) <= player.currentPosition) loopB = null },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Loop: set end (B) here") },
+                                enabled = loopA != null && player.currentPosition > (loopA ?: 0L),
+                                onClick = { menu = false; loopB = player.currentPosition },
+                            )
+                            if (loopA != null) DropdownMenuItem(text = { Text("Loop: clear") }, onClick = { menu = false; loopA = null; loopB = null })
+                        }
+                    }
                 }
             }
 
@@ -224,18 +270,26 @@ fun NowPlaying(
             val frac = drag ?: (ui.positionMs.toFloat() / dur).coerceIn(0f, 1f)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(formatTime((frac * dur).toLong()), Modifier.width(46.dp), style = MaterialTheme.typography.labelMedium)
-                AppSlider(
-                    value = frac,
-                    onValueChange = { drag = it },
-                    onValueChangeFinished = {
+                AppSeekBar(
+                    fraction = frac,
+                    onChange = { drag = it },
+                    onFinish = {
                         drag?.let { player.seekTo((it * dur).toLong()) }
                         drag = null
                     },
                     modifier = Modifier.weight(1f),
+                    markA = loopA?.let { it.toFloat() / dur },
+                    markB = loopB?.let { it.toFloat() / dur },
                 )
                 Text(
                     formatTime(ui.durationMs), Modifier.width(46.dp),
                     style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.End,
+                )
+            }
+            if (loopA != null) {
+                Text(
+                    "Loop ${formatTime(loopA ?: 0L)} – " + (loopB?.let { formatTime(it) } ?: "set end (B) in the menu"),
+                    Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
                 )
             }
 
@@ -434,12 +488,33 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
         LazyColumn(state = listState, modifier = Modifier.weight(1f).padding(if (luna.enabled) 6.dp else 0.dp).sunkenPanel()) {
             itemsIndexed(items) { i, mi ->
                 var menu by remember { mutableStateOf(false) }
+                var dragY by remember { mutableStateOf(0f) }
+                var rowH by remember { mutableStateOf(1) }
                 ListItem(
                     headlineContent = { Text(mi.mediaMetadata.title?.toString() ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = { Text(mi.mediaMetadata.artist?.toString() ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingContent = {
-                        if (i == ui.currentIndex) Icon(Icons.Filled.PlayArrow, "Current", tint = MaterialTheme.colorScheme.primary)
-                        else Text("${i + 1}", style = MaterialTheme.typography.bodySmall)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            // Long-press the handle and drag to reorder.
+                            Icon(
+                                Icons.Filled.DragHandle, "Drag to reorder",
+                                Modifier.size(28.dp).pointerInput(items.size, i) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDrag = { change, amount -> change.consume(); dragY += amount.y },
+                                        onDragEnd = {
+                                            val to = (i + Math.round(dragY / rowH)).coerceIn(0, items.size - 1)
+                                            dragY = 0f
+                                            if (to != i) player.moveMediaItem(i, to)
+                                        },
+                                        onDragCancel = { dragY = 0f },
+                                    )
+                                },
+                            )
+                            Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) {
+                                if (i == ui.currentIndex) Icon(Icons.Filled.PlayArrow, "Current", tint = MaterialTheme.colorScheme.primary)
+                                else Text("${i + 1}", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                     },
                     trailingContent = {
                         Box {
@@ -463,7 +538,11 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
                         }
                     },
                     colors = rowColors(),
-                    modifier = Modifier.clickable { player.seekTo(i, 0L) },
+                    modifier = Modifier
+                        .onSizeChanged { rowH = it.height.coerceAtLeast(1) }
+                        .graphicsLayer { translationY = dragY; alpha = if (dragY != 0f) 0.75f else 1f }
+                        .zIndex(if (dragY != 0f) 1f else 0f)
+                        .clickable { player.seekTo(i, 0L) },
                 )
             }
         }

@@ -56,6 +56,6 @@ fun SleepTimerDialog(timer: SleepTimer, settings: AppSettings, onDismiss: () -> 
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        confirmButton = { AppButton(onClick = onDismiss) { Text("Close") } },
     )
 }

@@ -166,14 +166,14 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** Sets [artist] and/or [album] (null = keep) on every song, carrying play history along when the artist changes. */
-    fun saveTagsBatch(list: List<Song>, artist: String?, album: String?, albumArtist: String?, onDone: (String) -> Unit) {
+    fun saveTagsBatch(list: List<Song>, artist: String?, album: String?, albumArtist: String?, genre: String?, onDone: (String) -> Unit) {
         viewModelScope.launch {
             val ctx = getApplication<Application>()
             val written = mutableListOf<Song>()
             val problems = mutableListOf<String>()
             withContext(Dispatchers.IO) {
                 for (s in list) {
-                    val edit = TagEdit().apply { this.artist = artist; this.album = album; this.albumArtist = albumArtist }
+                    val edit = TagEdit().apply { this.artist = artist; this.album = album; this.albumArtist = albumArtist; this.genre = genre }
                     runCatching { AudioTags.write(File(s.path), edit) }
                         .onSuccess { written += s }
                         .onFailure { problems += "${s.title}: ${it.message ?: it.javaClass.simpleName}" }

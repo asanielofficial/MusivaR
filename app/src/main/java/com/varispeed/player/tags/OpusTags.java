@@ -99,6 +99,7 @@ final class OpusTags {
             TagInfo t = new TagInfo();
             t.title = v.get("TITLE"); t.artist = v.get("ARTIST"); t.album = v.get("ALBUM"); t.track = v.get("TRACKNUMBER");
             t.albumArtist = v.get("ALBUMARTIST");
+            t.genre = v.get("GENRE");
             t.hasArt = v.hasPicture();
             return t;
         }

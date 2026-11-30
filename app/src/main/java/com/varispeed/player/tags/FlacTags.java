@@ -55,6 +55,7 @@ final class FlacTags {
                     t.title = v.get("TITLE"); t.artist = v.get("ARTIST");
                     t.album = v.get("ALBUM"); t.track = v.get("TRACKNUMBER");
                     t.albumArtist = v.get("ALBUMARTIST");
+                    t.genre = v.get("GENRE");
                 } else if (b.type == 6) t.hasArt = true;
             }
             return t;

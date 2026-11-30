@@ -133,8 +133,33 @@ fun buildLuna(t: AppTheme): Luna = Luna(t.style, t.mode == ThemeMode.Dark, palet
 fun paletteFor(t: AppTheme): Palette {
     val dark = t.mode == ThemeMode.Dark
     val base = Palettes.of(t.style.id, dark)
-    val colour = ThemeColours.find(t.colour).value ?: return base
-    return withColour(base, t.style, dark, colour)
+    val colour = ThemeColours.find(t.colour).value ?: return readable(base)
+    return readable(withColour(base, t.style, dark, colour))
+}
+
+/**
+ * Small contrast fixes where the spec's own values fall below 4.5:1 (selected text, title text). Text keeps its colour
+ * and the background is darkened a little; failing that, the text turns black.
+ */
+private fun readable(p: Palette): Palette {
+    fun darken(c: Color, a: Float) = Color(c.red / (1f + a), c.green / (1f + a), c.blue / (1f + a), c.alpha)
+    var out = p
+    if (contrast(out.selectionText, out.selection) < 4.5f) {
+        var sel = out.selection
+        var a = 0f
+        while (a < 0.35f && contrast(out.selectionText, sel) < 4.5f) { a += 0.05f; sel = darken(out.selection, a) }
+        out = if (contrast(out.selectionText, sel) >= 4.5f) out.copy(selection = sel)
+        else if (contrast(Fixed.black, out.selection) >= 4.5f) out.copy(selectionText = Fixed.black)
+        else out.copy(selection = sel)
+    }
+    fun worst(pp: Palette) = minOf(contrast(pp.titleText, pp.title1), contrast(pp.titleText, pp.title2))
+    if (worst(out) < 4.5f) {
+        var a = 0f
+        var t = out
+        while (a < 0.3f && worst(t) < 4.5f) { a += 0.05f; t = out.copy(title1 = darken(out.title1, a), title2 = darken(out.title2, a)) }
+        if (worst(t) > worst(out)) out = t
+    }
+    return out
 }
 
 // ---- The Color setting (THEMING.md, "Color") ---------------------------------------------------
