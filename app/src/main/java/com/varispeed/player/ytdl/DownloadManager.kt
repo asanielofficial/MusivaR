@@ -64,14 +64,14 @@ class DownloadManager(private val context: Context, private val settings: AppSet
 
     fun runningJob(): DlJob? = jobs.firstOrNull { it.status == DlStatus.Running }
 
-    fun lookUp(input: String) {
+    fun lookUp(input: String, source: SearchSource = SearchSource.YouTube, count: Int = 10, newestFirst: Boolean = false) {
         if (input.isBlank() || lookingUp) return
         lookingUp = true
         lookupError = null
         lookup = null
         Ytdl.nightly = settings.ytdlNightly
         scope.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { Ytdl.lookup(context, input) } }
+            val r = withContext(Dispatchers.IO) { runCatching { Ytdl.lookup(context, input, source, count, newestFirst) } }
             lookingUp = false
             r.onSuccess {
                 if (it.entries.isEmpty()) lookupError = "Nothing found." else lookup = it

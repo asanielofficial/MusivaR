@@ -118,3 +118,8 @@ Musicolet backups are Blowfish (ECB) encrypted with a fixed key; once decrypted 
 - yt-dlp is refreshed automatically every 3 days (channel from Settings > Downloads) before a lookup or download, and once more, followed by a retry, when a call fails. An outdated yt-dlp is the usual cause of YouTube failures. Cancelling does not trigger a retry.
 - A download no longer fails when only an extra (thumbnail conversion, info file) errors but the audio file arrived.
 - Errors now show yt-dlp's own `ERROR:` lines (up to 10 lines) with a hint for sign-in, network and extraction problems.
+
+## Update 10: better download search
+- **Search on:** YouTube, YouTube Music or SoundCloud (pasted links still work for any yt-dlp site), 10/25/50 results, and a "Newest uploads first" option for YouTube search. Choices are remembered.
+- **Narrow results:** a filter box (title/uploader, accent-insensitive), length filter (any, up to 10 min, over 10 min for full albums) and sorting by relevance, title, uploader, shortest, longest or most viewed. Results show uploader, length and view count.
+- Selection is by link, so changing filters or sorting keeps what you ticked; "All shown" ticks only what is visible. Playlists still download in their original order.

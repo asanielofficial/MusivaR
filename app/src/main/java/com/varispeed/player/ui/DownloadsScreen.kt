@@ -1,6 +1,12 @@
 package com.varispeed.player.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import com.varispeed.player.data.normalizeForSearch
+import com.varispeed.player.data.matchesAll
+import com.varispeed.player.data.queryTokens
+import com.varispeed.player.ytdl.SearchSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +44,13 @@ import com.varispeed.player.ytdl.DlStatus
 import com.varispeed.player.ytdl.LookupEntry
 import com.varispeed.player.ytdl.Ytdl
 
+private fun compactCount(n: Long): String = when {
+    n >= 1_000_000_000 -> "%.1fB".format(n / 1e9)
+    n >= 1_000_000 -> "%.1fM".format(n / 1e6)
+    n >= 1_000 -> "%.1fK".format(n / 1e3)
+    else -> n.toString()
+}
+
 private fun durationText(sec: Int): String = if (sec <= 0) "" else "%d:%02d".format(sec / 60, sec % 60)
 
 /** Paste a link (video, playlist, album) or type a search; pick what to keep; watch the queue. */
@@ -50,7 +63,9 @@ fun DownloadsScreen(onBack: () -> Unit) {
     BackHandler(onBack = onBack)
 
     var input by remember { mutableStateOf("") }
-    var chosen by remember { mutableStateOf(setOf<Int>()) }
+    var chosen by remember { mutableStateOf(setOf<String>()) } // entry urls
+    var narrow by remember { mutableStateOf("") }
+    var durFilter by remember { mutableStateOf(0) } // 0 any, 1 up to 10 min, 2 over 10 min
     var asAlbum by remember { mutableStateOf(false) }
 
     // A link shared in from another app arrives here and is looked up right away.
@@ -63,8 +78,28 @@ fun DownloadsScreen(onBack: () -> Unit) {
     }
     val lookup = mgr.lookup
     LaunchedEffect(lookup) {
-        chosen = lookup?.entries?.indices?.toSet() ?: emptySet()
+        chosen = lookup?.entries?.map { it.url }?.toSet() ?: emptySet()
         asAlbum = false
+        narrow = ""
+        durFilter = 0
+    }
+    val source = SearchSource.entries.getOrElse(settings.dlSource) { SearchSource.YouTube }
+    // What is shown: the results narrowed by the text and length filters, then sorted.
+    val shownEntries = remember(lookup, narrow, durFilter, settings.dlSort) {
+        val tokens = queryTokens(narrow)
+        var l = lookup?.entries.orEmpty().filter { e ->
+            (tokens.isEmpty() || matchesAll(normalizeForSearch(e.title + " " + e.uploader), tokens)) &&
+                when (durFilter) { 1 -> e.durationSec in 1..600; 2 -> e.durationSec > 600; else -> true }
+        }
+        l = when (settings.dlSort) {
+            1 -> l.sortedBy { it.title.lowercase() }
+            2 -> l.sortedBy { it.uploader.lowercase() }
+            3 -> l.sortedBy { if (it.durationSec <= 0) Int.MAX_VALUE else it.durationSec }
+            4 -> l.sortedByDescending { it.durationSec }
+            5 -> l.sortedByDescending { it.views }
+            else -> l
+        }
+        l
     }
 
     AppBackground(Modifier.pointerInput(Unit) {}) {
@@ -79,13 +114,22 @@ fun DownloadsScreen(onBack: () -> Unit) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
                         AppTextField(input, { input = it }, "Link, playlist link or search words")
+                        Text("Search on", style = MaterialTheme.typography.bodySmall)
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SearchSource.entries.forEach { s -> AppChoice(s.label, s == source, { settings.dlSource = s.ordinal }) }
+                            Text("·", Modifier.padding(horizontal = 2.dp))
+                            listOf(10, 25, 50).forEach { n -> AppChoice("$n results", settings.dlCount == n, { settings.dlCount = n }) }
+                        }
+                        if (source == SearchSource.YouTube) {
+                            ToggleRow("Newest uploads first", settings.dlNewest, { settings.dlNewest = it }, "YouTube search only; pasted links ignore this.")
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             AppButton(onClick = { clipboard.getText()?.text?.let { input = it } }) { Text("Paste") }
-                            AppButton(onClick = { mgr.lookUp(input) }, tonal = true, enabled = input.isNotBlank() && !mgr.lookingUp) { Text("Look up") }
+                            AppButton(onClick = { mgr.lookUp(input, source, settings.dlCount, settings.dlNewest) }, tonal = true, enabled = input.isNotBlank() && !mgr.lookingUp) { Text("Look up") }
                         }
                         Text(
-                            "Works with YouTube, SoundCloud, Bandcamp and the other sites yt-dlp supports. Only download what you have the right to. " +
-                                "You can also share a link from another app to MusivaR.",
+                            "Paste a link from any site yt-dlp supports (YouTube, SoundCloud, Bandcamp and many more); search words use the source above. " +
+                                "Only download what you have the right to. You can also share a link from another app to MusivaR.",
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -111,22 +155,33 @@ fun DownloadsScreen(onBack: () -> Unit) {
                                 "Also numbers the tracks in playlist order. Leave off for mixed playlists.",
                             )
                         }
+                        AppTextField(narrow, { narrow = it }, "Filter these results")
+                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("Any length", "Up to 10 min", "Over 10 min").forEachIndexed { i, t -> AppChoice(t, durFilter == i, { durFilter = i }) }
+                        }
+                        Text("Sort by", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("Relevance", "Title", "Uploader", "Shortest", "Longest", "Most viewed").forEachIndexed { i, t ->
+                                AppChoice(t, settings.dlSort == i, { settings.dlSort = i })
+                            }
+                        }
+                        Text("Showing ${shownEntries.size} of ${lookup.entries.size}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-                            AppButton(onClick = { chosen = lookup.entries.indices.toSet() }) { Text("All") }
+                            AppButton(onClick = { chosen = chosen + shownEntries.map { it.url } }) { Text("All shown") }
                             AppButton(onClick = { chosen = emptySet() }) { Text("None") }
                             AppButton(onClick = { mgr.clearLookup() }, tonal = true) { Text("Close") }
                         }
                     }
-                    items(lookup.entries.size) { i ->
-                        val e: LookupEntry = lookup.entries[i]
+                    items(shownEntries.size) { i ->
+                        val e: LookupEntry = shownEntries[i]
                         Row(
                             Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            AppToggle(i in chosen, { chosen = if (it) chosen + i else chosen - i })
+                            AppToggle(e.url in chosen, { chosen = if (it) chosen + e.url else chosen - e.url })
                             Column(Modifier.weight(1f).padding(start = 6.dp)) {
                                 Text(e.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                val sub = listOf(e.uploader, durationText(e.durationSec)).filter { it.isNotBlank() }.joinToString(" · ")
+                                val sub = listOf(e.uploader, durationText(e.durationSec), if (e.views >= 0) "${compactCount(e.views)} views" else "").filter { it.isNotBlank() }.joinToString(" · ")
                                 if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, maxLines = 1)
                             }
                         }
@@ -134,7 +189,7 @@ fun DownloadsScreen(onBack: () -> Unit) {
                     item {
                         AppButton(
                             onClick = {
-                                val picked = chosen.sorted().map { lookup.entries[it] }
+                                val picked = lookup.entries.filter { it.url in chosen } // original (playlist) order
                                 mgr.enqueue(picked, if (asAlbum && lookup.isPlaylist) lookup.title.ifBlank { null } else null)
                                 input = ""
                             },

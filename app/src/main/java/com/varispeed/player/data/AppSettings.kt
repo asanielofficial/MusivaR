@@ -97,6 +97,10 @@ class AppSettings(prefs: SharedPreferences) {
 
     /** Downloads (yt-dlp): format 0 opus / 1 mp3 / 2 flac, MP3 quality 0 best / 1 192k / 2 128k, folder (blank = Music/MusivaR). */
     var dlFormat by PrefInt(prefs, "dl_format", 0)
+    var dlSource by PrefInt(prefs, "dl_source", 0)   // SearchSource ordinal
+    var dlCount by PrefInt(prefs, "dl_count", 10)    // search results to fetch
+    var dlSort by PrefInt(prefs, "dl_sort", 0)       // 0 relevance, 1 title, 2 uploader, 3 shortest, 4 longest, 5 most viewed
+    var dlNewest by PrefBool(prefs, "dl_newest", false)
     var dlMp3Quality by PrefInt(prefs, "dl_mp3q", 0)
     var dlDir by PrefString(prefs, "dl_dir", "")
     var dlCover by PrefBool(prefs, "dl_cover", true)

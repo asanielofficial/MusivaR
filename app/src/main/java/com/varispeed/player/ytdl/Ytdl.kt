@@ -15,7 +15,14 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 
 /** One result of a lookup: a video or track that can be downloaded. */
-class LookupEntry(val url: String, val title: String, val uploader: String, val durationSec: Int)
+class LookupEntry(
+    val url: String, val title: String, val uploader: String, val durationSec: Int,
+    /** View count, or -1 when the site doesn't say. */
+    val views: Long = -1L,
+)
+
+/** Where a plain search phrase is sent. */
+enum class SearchSource(val label: String) { YouTube("YouTube"), YouTubeMusic("YT Music"), SoundCloud("SoundCloud") }
 
 class Lookup(val title: String, val isPlaylist: Boolean, val entries: List<LookupEntry>)
 
@@ -84,10 +91,18 @@ object Ytdl {
     fun looksLikeUrl(s: String) = s.contains("://") || s.startsWith("www.")
 
     /** Lists what a URL (video, playlist, album) or a search phrase would download, without downloading it. */
-    fun lookup(ctx: Context, input: String): Lookup {
+    fun lookup(ctx: Context, input: String, source: SearchSource = SearchSource.YouTube, count: Int = 10, newestFirst: Boolean = false): Lookup {
         val text = input.trim()
-        val target = if (looksLikeUrl(text)) text else "ytsearch10:$text"
+        val isUrl = looksLikeUrl(text)
+        val target = when {
+            isUrl -> text
+            source == SearchSource.SoundCloud -> "scsearch$count:$text"
+            source == SearchSource.YouTubeMusic -> "https://music.youtube.com/search?q=" + java.net.URLEncoder.encode(text, "UTF-8")
+            newestFirst -> "ytsearchdate$count:$text"
+            else -> "ytsearch$count:$text"
+        }
         val req = YoutubeDLRequest(target)
+        if (!isUrl) req.addOption("--playlist-end", count.toString())
         req.addOption("--flat-playlist")
         req.addOption("--dump-single-json")
         req.addOption("--no-warnings")
@@ -96,7 +111,7 @@ object Ytdl {
         val start = out.indexOf('{')
         val end = out.lastIndexOf('}')
         require(start >= 0 && end > start) { "No result" }
-        return parseLookup(JSONObject(out.substring(start, end + 1)), text, target.startsWith("ytsearch"))
+        return parseLookup(JSONObject(out.substring(start, end + 1)), text, !isUrl)
     }
 
     fun parseLookup(j: JSONObject, input: String, isSearch: Boolean): Lookup {
@@ -120,7 +135,8 @@ object Ytdl {
         url = url,
         title = j.optString("title").ifBlank { url },
         uploader = j.optString("uploader").ifBlank { j.optString("channel") },
-        durationSec = j.optDouble("duration", 0.0).toInt(),
+        durationSec = j.optDouble("duration", 0.0).let { if (it.isNaN()) 0 else it.toInt() },
+        views = if (j.has("view_count") && !j.isNull("view_count")) j.optLong("view_count", -1L) else -1L,
     )
 
     fun canUseSharedStorage() = android.os.Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()
