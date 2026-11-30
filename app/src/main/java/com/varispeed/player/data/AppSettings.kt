@@ -95,6 +95,14 @@ class AppSettings(prefs: SharedPreferences) {
     /** Characters that separate several artists in one tag, e.g. ";" or ";/". */
     var artistSeparators by PrefString(prefs, "artist_seps", ";")
 
+    /** Downloads (yt-dlp): format 0 opus / 1 mp3 / 2 flac, MP3 quality 0 best / 1 192k / 2 128k, folder (blank = Music/MusivaR). */
+    var dlFormat by PrefInt(prefs, "dl_format", 0)
+    var dlMp3Quality by PrefInt(prefs, "dl_mp3q", 0)
+    var dlDir by PrefString(prefs, "dl_dir", "")
+    var dlCover by PrefBool(prefs, "dl_cover", true)
+    var dlSquare by PrefBool(prefs, "dl_square", true)
+    var ytdlNightly by PrefBool(prefs, "ytdl_nightly", false)
+
     /** Minutes the sleep timer dialog starts with. */
     var sleepMinutes by PrefInt(prefs, "s_sleep_min", 30)
 }

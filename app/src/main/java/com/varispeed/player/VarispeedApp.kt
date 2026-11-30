@@ -20,6 +20,7 @@ import com.varispeed.player.playback.Crossfader
 import com.varispeed.player.playback.SleepTimer
 import com.varispeed.player.playback.VolumeMixer
 import com.varispeed.player.widget.WidgetUpdater
+import com.varispeed.player.ytdl.DownloadManager
 import com.varispeed.player.playback.PlaybackTracker
 import com.varispeed.player.playback.QueueManager
 import com.varispeed.player.playback.QueueStore
@@ -92,6 +93,8 @@ class VarispeedApp : Application() {
     }
 
     val queues: QueueManager by lazy { QueueManager(this, player) }
+
+    val downloads: DownloadManager by lazy { DownloadManager(this, settings) }
 
     val widgetUpdater: WidgetUpdater by lazy { WidgetUpdater(this, player) }
 

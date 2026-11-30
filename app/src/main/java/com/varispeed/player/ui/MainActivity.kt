@@ -34,9 +34,23 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        takeSharedLink(intent)
         setContent {
             MusivaRTheme(application.app.themeStore) { Root(vm) }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        takeSharedLink(intent)
+    }
+
+    /** A link shared from another app opens the downloads screen. */
+    private fun takeSharedLink(i: android.content.Intent?) {
+        if (i?.action != android.content.Intent.ACTION_SEND) return
+        val text = i.getStringExtra(android.content.Intent.EXTRA_TEXT) ?: return
+        val url = Regex("https?://\\S+").find(text)?.value ?: text.trim()
+        application.app.downloads.pendingUrl = url
     }
 
     // Connecting a controller binds the media session service, which then shows the playback

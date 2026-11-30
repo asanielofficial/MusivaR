@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
@@ -145,10 +146,15 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
     var showPlayer by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showStats by remember { mutableStateOf(false) }
+    var showDownloads by remember { mutableStateOf(false) }
     var pickFor by remember { mutableStateOf<Song?>(null) }
     var editing by remember { mutableStateOf<Song?>(null) }
     var batch by remember { mutableStateOf<List<Song>?>(null) }
     var showArtistRank by remember { mutableStateOf(false) }
+    val downloads = ctx.app.downloads
+    // A saved download or a link shared into the app.
+    LaunchedEffect(downloads.libraryVersion) { if (downloads.libraryVersion > 0) vm.refresh() }
+    LaunchedEffect(downloads.pendingUrl) { if (downloads.pendingUrl != null) showDownloads = true }
     // One search box per tab; each keeps its text when you switch tabs.
     var albumQuery by rememberSaveable { mutableStateOf("") }
     var artistQuery by rememberSaveable { mutableStateOf("") }
@@ -207,7 +213,10 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                 topBar = {
                     TopAppBar(
                         title = { Text("MusivaR", style = titleTextStyle()) },
-                        actions = { TitleIconButton(onClick = { showSettings = true }) { Icon(Icons.Filled.Settings, "Settings") } },
+                        actions = {
+                            TitleIconButton(onClick = { showDownloads = true }) { Icon(Icons.Filled.Download, "Download music") }
+                            TitleIconButton(onClick = { showSettings = true }) { Icon(Icons.Filled.Settings, "Settings") }
+                        },
                         colors = if (luna.enabled) {
                             TopAppBarDefaults.topAppBarColors(
                                 containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent,
@@ -342,6 +351,8 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                 onBack = { editing = null },
             )
         }
+
+        if (showDownloads) DownloadsScreen(onBack = { showDownloads = false })
 
         if (showStats) {
             StatsScreen(

@@ -1,0 +1,170 @@
+package com.varispeed.player.ytdl
+
+import android.content.Context
+import android.content.Intent
+import android.media.MediaScannerConnection
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import com.varispeed.player.data.AppSettings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class DlStatus { Queued, Running, Done, Failed, Cancelled }
+
+class DlJob(val id: Long, val url: String, val title: String, val album: String?, val trackNo: Int?) {
+    var status by mutableStateOf(DlStatus.Queued)
+    var progress by mutableFloatStateOf(0f)
+    var detail by mutableStateOf("")
+    var savedTo by mutableStateOf<String?>(null)
+}
+
+/**
+ * Download queue. One item at a time (yt-dlp and ffmpeg are heavy). The UI observes the state fields; a foreground
+ * service keeps the process alive and shows a notification while anything is queued or running.
+ */
+class DownloadManager(private val context: Context, private val settings: AppSettings) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val main = Handler(Looper.getMainLooper())
+    private var nextId = 1L
+    private var worker: Job? = null
+
+    val jobs = mutableStateListOf<DlJob>()
+
+    var lookup by mutableStateOf<Lookup?>(null)
+        private set
+    var lookingUp by mutableStateOf(false)
+        private set
+    var lookupError by mutableStateOf<String?>(null)
+        private set
+
+    /** A link shared into the app from another app; the downloads screen picks it up. */
+    var pendingUrl by mutableStateOf<String?>(null)
+
+    /** Bumped after each saved file so the library can rescan. */
+    var libraryVersion by mutableIntStateOf(0)
+        private set
+
+    var updateMessage by mutableStateOf<String?>(null)
+        private set
+    var updating by mutableStateOf(false)
+        private set
+
+    val activeCount: Int get() = jobs.count { it.status == DlStatus.Queued || it.status == DlStatus.Running }
+
+    fun runningJob(): DlJob? = jobs.firstOrNull { it.status == DlStatus.Running }
+
+    fun lookUp(input: String) {
+        if (input.isBlank() || lookingUp) return
+        lookingUp = true
+        lookupError = null
+        lookup = null
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { Ytdl.lookup(context, input) } }
+            lookingUp = false
+            r.onSuccess {
+                if (it.entries.isEmpty()) lookupError = "Nothing found." else lookup = it
+            }.onFailure { lookupError = friendly(it) }
+        }
+    }
+
+    fun clearLookup() {
+        lookup = null
+        lookupError = null
+    }
+
+    /** Queues the chosen entries. With [playlistAsAlbum], the playlist title becomes the album and the order the track number. */
+    fun enqueue(entries: List<LookupEntry>, playlistAsAlbum: String?) {
+        entries.forEachIndexed { i, e ->
+            jobs.add(DlJob(nextId++, e.url, e.title, playlistAsAlbum, if (playlistAsAlbum != null) i + 1 else null))
+        }
+        lookup = null
+        ensureWorker()
+    }
+
+    fun cancel(job: DlJob) {
+        when (job.status) {
+            DlStatus.Queued -> job.status = DlStatus.Cancelled
+            DlStatus.Running -> {
+                job.status = DlStatus.Cancelled
+                Ytdl.cancel(job.id)
+            }
+            else -> {}
+        }
+    }
+
+    fun retry(job: DlJob) {
+        if (job.status != DlStatus.Failed && job.status != DlStatus.Cancelled) return
+        job.progress = 0f
+        job.detail = ""
+        job.status = DlStatus.Queued
+        ensureWorker()
+    }
+
+    fun clearFinished() {
+        jobs.removeAll { it.status == DlStatus.Done || it.status == DlStatus.Cancelled }
+    }
+
+    fun updateYtdlp(nightly: Boolean) {
+        if (updating) return
+        updating = true
+        updateMessage = "Updating…"
+        scope.launch {
+            val msg = withContext(Dispatchers.IO) { runCatching { Ytdl.update(context, nightly) }.getOrElse { friendly(it) } }
+            updateMessage = msg
+            updating = false
+        }
+    }
+
+    private fun ensureWorker() {
+        if (worker?.isActive == true) return
+        runCatching { ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java)) }
+        worker = scope.launch {
+            while (true) {
+                val job = jobs.firstOrNull { it.status == DlStatus.Queued } ?: break
+                job.status = DlStatus.Running
+                job.detail = "Starting…"
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        Ytdl.download(context, settings, job.url, job.title, job.id, job.album, job.trackNo) { p, d ->
+                            main.post { job.progress = p.coerceIn(0f, 1f); if (d.isNotEmpty()) job.detail = d }
+                        }
+                    }
+                }
+                if (job.status == DlStatus.Cancelled) {
+                    job.detail = "Cancelled"
+                    continue
+                }
+                result.onSuccess { (file, note) ->
+                    job.status = DlStatus.Done
+                    job.progress = 1f
+                    job.savedTo = file.absolutePath
+                    job.detail = note ?: "Saved to ${file.parent}"
+                    MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), null) { _, _ ->
+                        main.post { libraryVersion++ }
+                    }
+                }.onFailure {
+                    job.status = DlStatus.Failed
+                    job.detail = friendly(it)
+                }
+            }
+        }
+    }
+
+    private fun friendly(e: Throwable): String {
+        val m = e.message ?: e.javaClass.simpleName
+        val hint = if (m.contains("Sign in", true) || m.contains("HTTP Error", true) || m.contains("Unable to extract", true) || m.contains("unavailable", true))
+            "  Try Settings → Downloads → Update yt-dlp." else ""
+        return m.lines().lastOrNull { it.isNotBlank() }.orEmpty().take(300) + hint
+    }
+}

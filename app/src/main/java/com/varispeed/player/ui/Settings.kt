@@ -41,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.fillMaxSize
 import com.varispeed.player.app
+import com.varispeed.player.ytdl.Ytdl
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -48,7 +49,7 @@ import android.os.Environment
 import android.provider.Settings as AndroidSettings
 import androidx.compose.material3.HorizontalDivider
 
-private val TABS = listOf("Appearance", "Playback", "Effects", "Library", "Backup", "About")
+private val TABS = listOf("Appearance", "Playback", "Effects", "Library", "Downloads", "Backup", "About")
 
 @Composable
 fun SettingsScreen(
@@ -81,7 +82,8 @@ fun SettingsScreen(
                         1 -> PlaybackTab()
                         2 -> EffectsTab()
                         3 -> LibraryTab(songCount, onRescan)
-                        4 -> BackupTab(onExport, onImport)
+                        4 -> DownloadsTab()
+                        5 -> BackupTab(onExport, onImport)
                         else -> AboutTab()
                     }
                     Spacer(Modifier.height(24.dp))
@@ -302,5 +304,61 @@ private fun ThemePreview() {
                 AppChoice("Chosen", true, {})
             }
         }
+    }
+}
+
+@Composable
+private fun DownloadsTab() {
+    val ctx = LocalContext.current
+    val s = ctx.app.settings
+    val mgr = ctx.app.downloads
+    Section("Format") {
+        ChipRow(listOf(0, 1, 2), s.dlFormat, { listOf("Opus", "MP3", "FLAC")[it] }) { s.dlFormat = it }
+        Text(
+            "Opus is usually the original stream, re-packed without re-encoding. MP3 and FLAC are converted. " +
+                "Opus, MP3 and FLAC are the formats the tag writer supports.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        if (s.dlFormat == 1) {
+            Text("MP3 quality", style = MaterialTheme.typography.bodyMedium)
+            ChipRow(listOf(0, 1, 2), s.dlMp3Quality, { listOf("Best (V0)", "192 kbps", "128 kbps")[it] }) { s.dlMp3Quality = it }
+        }
+    }
+    Section("Tags and cover art") {
+        ToggleRow("Embed cover art", s.dlCover, { s.dlCover = it }, "Uses the video or track thumbnail.")
+        ToggleRow("Crop cover to a square", s.dlSquare, { s.dlSquare = it }, "Centers the crop, which suits album art.")
+        Text(
+            "Title, artist, album and track number come from yt-dlp's info. If only a video title like \"Artist - Song\" exists, it is split. " +
+                "Several artists are joined with the first character of your artist separators.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+    Section("Folder") {
+        AppTextField(s.dlDir, { s.dlDir = it }, "Folder (blank = Music/MusivaR)")
+        val (dir, why) = Ytdl.targetDir(ctx, s)
+        Text("Saving to ${dir.absolutePath}", style = MaterialTheme.typography.bodySmall)
+        if (why != null) {
+            Text(why, style = MaterialTheme.typography.bodySmall)
+            AppButton(onClick = {
+                runCatching {
+                    ctx.startActivity(
+                        android.content.Intent(
+                            android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            android.net.Uri.parse("package:" + ctx.packageName),
+                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            }) { Text("Grant all-files access") }
+        }
+    }
+    Section("yt-dlp") {
+        Text(
+            "Sites change often, and downloads that stop working are usually fixed by updating yt-dlp.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text("Channel", style = MaterialTheme.typography.bodyMedium)
+        ChipRow(listOf(false, true), s.ytdlNightly, { if (it) "Nightly" else "Stable" }) { s.ytdlNightly = it }
+        AppButton(onClick = { mgr.updateYtdlp(s.ytdlNightly) }, enabled = !mgr.updating) { Text(if (mgr.updating) "Updating…" else "Update yt-dlp") }
+        mgr.updateMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
 }

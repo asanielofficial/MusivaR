@@ -93,3 +93,11 @@ Backups: v2 files use the new key; v1 backups (paths) are still importable.
 ## Theming
 
 The app follows `docs/theming/THEMING.md` with the values in `docs/theming/themes.json`: **Windows Classic**, **Luna (XP style)** and **Aero (7 style)**, each light and dark (Settings → Appearance; default Classic, light). Components only read the 17 semantic tokens. `tools/gen_palettes.py` regenerates `ThemePalettes.kt` and `res/values/colors.xml` from the JSON; `Theme.kt` and `ThemePalettes.kt` are the only files with colour literals. The home-screen widget follows the theme too.
+
+## Update 6: downloads (yt-dlp)
+- Bundled yt-dlp + ffmpeg (youtubedl-android 0.18.1). Download audio from a link, a playlist/album, or a search (`ytsearch10:`). Works with YouTube / YT Music, SoundCloud, Bandcamp and other yt-dlp sites.
+- Download icon in the top bar opens the screen: look up, tick what you want, optionally use the playlist title as album, then queue. A foreground service shows progress; jobs can be cancelled or retried.
+- Sharing a link from another app to MusivaR opens the screen and looks it up.
+- Tags (title, artist, album, track, cover) come from yt-dlp info and are written with the existing opus/mp3/flac tag writers. Finished files are scanned and the library refreshes.
+- Settings > Downloads: format (Opus/MP3/FLAC), MP3 quality, cover options, folder (default `Music/MusivaR`; needs all-files access, otherwise it falls back to the app's own Music folder), yt-dlp update (stable/nightly).
+- Notes: arm64-v8a only (APK grows by tens of MB), the first lookup unpacks yt-dlp, native libs are stored extracted. Downloading may breach a site's terms; only download what you may.
