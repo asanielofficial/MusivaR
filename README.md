@@ -158,3 +158,13 @@ Musicolet backups are Blowfish (ECB) encrypted with a fixed key; once decrypted 
 - **Playlists > Tidy** (third sub-tab): lists of songs missing tags with counts: No album, No artist, No album artist, No year, No genre, plus Duplicates (moved here). Open one and use the selection bar's **Tags** or **Match** buttons to fix them. **Match incomplete albums online** collects every named album that lacks a year, genre or album artist and walks through them one by one in Match online (Skip album available, nothing is written without your review). Cover art is not checked, because that would mean opening every file.
 - **Daily mix** (Playlists tab): 100 songs, about 40% favorites and most played, 40% familiar songs not heard in 2 weeks, 20% never played. It stays the same for the day and changes the next day; play counts weight the picks. **Rediscover**: songs played 3+ times but not in the last 3 months, most played first.
 - **Add similar songs to queue** (Now Playing ⋮ menu): adds up to 40 songs after the current one, chosen by same artist, genre, album artist, era and album, with a boost for favorites and often-played songs and a little randomness. Songs need artist or genre tags to be found, so fill those in first.
+
+## Update 17: sleep timer and silent-song fixes
+- **Sleep timer:**
+  - *End of this song* fade: if you skipped after the fade had started, the volume stayed turned down for the rest of the next song. The volume is now restored whenever you are outside the fade window, and skipping makes the timer wait for the end of the new song.
+  - *End of this song* now also stops reliably when the song ends by repeat or by moving on by itself, and cancels itself if the queue is cleared or the last song ends.
+  - The countdown and its fade are unchanged.
+- **Next song silent until pause/play:** the cause could not be reproduced without the device, so this update closes every place in the code that could leave the sound off, and adds a log to find it if it happens again:
+  - The crossfade and sleep-timer volumes are forced back to full whenever no fade is running (an interrupted fade could previously leave the volume down).
+  - The varispeed and effects stages replace NaN/infinite samples with silence and clear their filters, so one bad sample can no longer silence everything after it.
+  - **Settings > About > Copy playback log** copies a log of the last ~400 events (song changes, volume, speed, errors, underruns, sleep timer and crossfade steps). It lives in memory only. If a song starts silent again, press that button right away and send me the text.

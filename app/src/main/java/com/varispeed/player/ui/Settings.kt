@@ -269,6 +269,19 @@ private fun AboutTab() {
             "Pitch readout assumes A4 = 440 Hz: at +1 st the A4 reference becomes 466.2 Hz.",
             style = MaterialTheme.typography.bodySmall,
         )
+        HorizontalDivider(color = LocalLuna.current.p.shadow)
+        AppButton(
+            onClick = {
+                val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("MusivaR playback log", com.varispeed.player.playback.Diag.dump()))
+                android.widget.Toast.makeText(ctx, "Playback log copied", android.widget.Toast.LENGTH_SHORT).show()
+            },
+            tonal = true,
+        ) { Text("Copy playback log") }
+        Text(
+            "Song changes, volume, speed, errors and timers since the app started (kept in memory only). Paste it into a message if something sounds wrong.",
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 

@@ -98,6 +98,8 @@ class Crossfader(
         when (phase) {
             Phase.Idle -> {
                 if (blockedId != null && id != blockedId) blockedId = null
+                // Nothing is fading, so nothing may hold the volume down. This heals any fade left behind by an interrupted one.
+                mixer.setFade(1f)
                 if (!main.isPlaying || id == null || id == blockedId || !eligible(fadeMs)) return
                 val rem = remainingWall()
                 if (rem <= fadeMs + LEAD_MS && rem > fadeMs + BLEND_MS + JOIN_MS) arm(id)
@@ -171,9 +173,11 @@ class Crossfader(
         armedId = id
         phase = Phase.Armed
         elapsed = 0L
+        Diag.log("crossfade: armed")
     }
 
     private fun finish() {
+        Diag.log("crossfade: done")
         second?.let { it.stop(); it.clearMediaItems() }
         mixer.setFade(1f)
         phase = Phase.Idle
@@ -181,6 +185,7 @@ class Crossfader(
     }
 
     private fun abort(blockCurrent: Boolean) {
+        Diag.log("crossfade: cancelled (block=$blockCurrent)")
         if (blockCurrent) blockedId = main.currentMediaItem?.mediaId
         second?.let { runCatching { it.stop(); it.clearMediaItems() } }
         mixer.setFade(1f)

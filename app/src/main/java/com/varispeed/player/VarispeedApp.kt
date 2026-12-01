@@ -61,6 +61,7 @@ class VarispeedApp : Application() {
             .setHandleAudioBecomingNoisy(settings.pauseOnUnplug)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
+            .also { com.varispeed.player.playback.Diag.attach(it) }
     }
 
     val tracker: PlaybackTracker by lazy { PlaybackTracker(player, db.statsDao(), prefs, scope, settings, playLog) }

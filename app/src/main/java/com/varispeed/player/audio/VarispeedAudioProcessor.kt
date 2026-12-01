@@ -175,6 +175,7 @@ class VarispeedAudioProcessor : BaseAudioProcessor() {
                     idx += ch
                 }
                 acc *= norm
+                if (!acc.isFinite()) acc = 0.0
                 if (pcm16) {
                     out.putShort((acc * 32768.0).roundToInt().coerceIn(-32768, 32767).toShort())
                 } else {

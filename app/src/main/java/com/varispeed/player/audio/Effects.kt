@@ -244,6 +244,7 @@ class EffectsProcessor(private val params: EffectsParams) : BaseAudioProcessor()
         val reverb = if (fx.reverbOn) rev else null
         val eq = fx.eqActive
         val mode = fx.outMode
+        var bad = false
         val gain = gainLin
         for (f in 0 until frames) {
             var peak = 0.0
@@ -275,10 +276,21 @@ class EffectsProcessor(private val params: EffectsParams) : BaseAudioProcessor()
             }
             for (c in 0 until ch) {
                 var y = frame[c]
+                if (!y.isFinite()) { y = 0.0; bad = true }
                 if (mode != 0) y = y.coerceIn(-ceilLin, ceilLin) // hard clip, or the limiter's safety net
                 val yc = y.coerceIn(-1.0, 1.0)
                 if (pcm16) out.putShort((yc * 32767.0).toInt().toShort()) else out.putFloat(yc.toFloat())
             }
+        }
+        if (bad) {
+            // A filter went out of range (NaN/infinity). Clear its memory so the sound comes back instead of staying silent.
+            bands.forEach { it.reset() }
+            shelf.reset()
+            ring.fill(0.0)
+            limGain = 1.0
+            rev = null
+            revSize = -1
+            seen = null
         }
         // Any trailing partial frame is passed through unchanged.
         while (inputBuffer.hasRemaining()) out.put(inputBuffer.get())
