@@ -191,6 +191,13 @@ private fun LibraryTab(songCount: Int, onRescan: () -> Unit) {
             style = MaterialTheme.typography.bodySmall,
         )
     }
+    Section("Online tag matching") {
+        AppTextField(appSettings.discogsToken, { appSettings.discogsToken = it.trim() }, "Discogs personal token (optional)")
+        Text(
+            "MusicBrainz needs no account. To also offer Discogs in Match online, create a personal access token at discogs.com/settings/developers and paste it here.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
     Section("Library") {
         Text("$songCount songs found.", style = MaterialTheme.typography.bodyMedium)
         AppButton(onClick = onRescan, Modifier.fillMaxWidth()) { Text("Rescan library") }

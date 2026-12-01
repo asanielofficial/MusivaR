@@ -505,6 +505,24 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
     var dragDy by remember { mutableStateOf(0f) }
     var rowH by remember { mutableStateOf(1f) }
     val dragTo = if (dragFrom < 0) -1 else (dragFrom + Math.round(dragDy / rowH)).coerceIn(0, (items.size - 1).coerceAtLeast(0))
+    // While a row is held near the top or bottom edge, scroll the list; dragDy grows by what was scrolled so the row stays under the finger.
+    LaunchedEffect(dragFrom >= 0) {
+        while (dragFrom >= 0) {
+            androidx.compose.runtime.withFrameNanos { }
+            val info = listState.layoutInfo
+            val row = info.visibleItemsInfo.firstOrNull { it.index == dragFrom } ?: continue
+            val centre = row.offset + row.size / 2f + dragDy
+            val edge = row.size * 1.3f
+            val top = info.viewportStartOffset + edge
+            val bottom = info.viewportEndOffset - edge
+            val speed = when {
+                centre < top -> -((top - centre) / edge).coerceIn(0f, 1f) * 28f
+                centre > bottom -> ((centre - bottom) / edge).coerceIn(0f, 1f) * 28f
+                else -> 0f
+            }
+            if (speed != 0f) dragDy += listState.scrollBy(speed)
+        }
+    }
     var headerMenu by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
     var showQueues by remember { mutableStateOf(false) }

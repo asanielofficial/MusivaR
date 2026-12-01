@@ -92,6 +92,10 @@ class AppSettings(prefs: SharedPreferences) {
     /** Each song remembers its own varispeed setting instead of one global setting. */
     var perSongRate by PrefBool(prefs, "per_song_rate", false)
 
+    /** Online tag matching: source 0 MusicBrainz / 1 Discogs, and the user's personal Discogs token (discogs.com/settings/developers). */
+    var matchSource by PrefInt(prefs, "match_source", 0)
+    var discogsToken by PrefString(prefs, "discogs_token", "")
+
     /** Characters that separate several artists in one tag, e.g. ";" or ";/". */
     var artistSeparators by PrefString(prefs, "artist_seps", ";")
 

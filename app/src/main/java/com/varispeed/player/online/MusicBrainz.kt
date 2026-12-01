@@ -22,6 +22,8 @@ class RTrack(val disc: Int, val number: Int, val title: String, val artist: Stri
 class ReleaseInfo(
     val id: String, val title: String, val albumArtist: String, val year: String,
     val genres: List<String>, val tracks: List<RTrack>,
+    /** Direct image link when the source provides one (Discogs); MusicBrainz uses the Cover Art Archive by id. */
+    val coverUrl: String = "",
 )
 
 /**
