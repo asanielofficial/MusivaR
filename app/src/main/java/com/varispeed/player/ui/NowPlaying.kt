@@ -38,6 +38,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -127,6 +128,7 @@ fun NowPlaying(
     onOpenAlbum: (Long, String) -> Unit,
     onAddToPlaylist: (String) -> Unit,
     onEditTags: (String) -> Unit,
+    onMoreLikeThis: (String) -> Unit,
     onReplaceCover: (path: String, bytes: ByteArray, wholeAlbum: Boolean) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -219,6 +221,11 @@ fun NowPlaying(
                                 text = { Text("Edit tags…") },
                                 enabled = loopId != null,
                                 onClick = { menu = false; loopId?.let(onEditTags) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Add similar songs to queue") },
+                                enabled = loopId != null,
+                                onClick = { menu = false; loopId?.let(onMoreLikeThis) },
                             )
                             DropdownMenuItem(
                                 text = { Text("Loop: set start (A) here") },

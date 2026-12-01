@@ -23,6 +23,9 @@ import androidx.compose.ui.platform.LocalDensity
 import com.varispeed.player.data.SmartKind
 import com.varispeed.player.data.splitArtists
 import com.varispeed.player.data.smartList
+import com.varispeed.player.data.TIDY_KINDS
+import com.varispeed.player.data.incompleteAlbumSongs
+import com.varispeed.player.data.similarTo
 import com.varispeed.player.data.matchesAll
 import com.varispeed.player.data.normalizeForSearch
 import com.varispeed.player.data.queryTokens
@@ -38,6 +41,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.FileUpload
@@ -144,6 +148,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
     val songs by vm.songs.collectAsState()
     val loading by vm.loading.collectAsState()
     val stats by vm.stats.collectAsState()
+    val favoriteKeys = LocalContext.current.app.favorites.keys
     val playlists by vm.playlists.collectAsState()
 
     val settings = ctx.app.settings
@@ -336,6 +341,8 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                                 onSmart = { k -> stack = stack + Detail(Kind.Smart, k.name, k.label) },
                                 onStats = { showStats = true },
                                 onArtistRank = { showArtistRank = true },
+                                songs = songs,
+                                onMatchAll = { matchSongs = it },
                             ) { p -> stack = stack + Detail(Kind.Playlist, p.id.toString(), p.name) }
                         }
                     }
@@ -355,6 +362,16 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                 onOpenAlbum = { id, name -> stack = stack + Detail(Kind.Album, id.toString(), name); showPlayer = false },
                 onAddToPlaylist = { path -> songs.firstOrNull { it.path == path }?.let { pickFor = it } },
                 onEditTags = { path -> songs.firstOrNull { it.path == path }?.let { editing = it } },
+                onMoreLikeThis = { path ->
+                    songs.firstOrNull { it.path == path }?.let { seed ->
+                        val more = similarTo(seed, songs, stats, favoriteKeys)
+                        if (more.isEmpty()) toast("No similar songs found (needs matching artist or genre tags)")
+                        else {
+                            player.addMediaItems((player.currentMediaItemIndex + 1).coerceAtMost(player.mediaItemCount), more.map { it.toMediaItem() })
+                            toast("Added ${more.size} similar songs after this one")
+                        }
+                    }
+                },
                 onReplaceCover = { path, bytes, whole ->
                     songs.firstOrNull { it.path == path }?.let { song ->
                         val targets = if (whole) songs.filter { it.albumId == song.albumId } else emptyList()
@@ -552,9 +569,11 @@ private fun PlaylistsTab(
     onSmart: (SmartKind) -> Unit,
     onStats: () -> Unit,
     onArtistRank: () -> Unit,
+    songs: List<Song>,
+    onMatchAll: (List<Song>) -> Unit,
     onOpen: (PlaylistEntity) -> Unit,
 ) {
-    var sub by rememberSaveable { mutableIntStateOf(0) } // 0 Playlists, 1 Stats
+    var sub by rememberSaveable { mutableIntStateOf(0) } // 0 Playlists, 1 Stats, 2 Tidy
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<PlaylistEntity?>(null) }
     var exporting by remember { mutableStateOf<PlaylistEntity?>(null) }
@@ -565,8 +584,11 @@ private fun PlaylistsTab(
     val statKinds = setOf(SmartKind.MostPlayed, SmartKind.RecentlyPlayed, SmartKind.NeverPlayed)
     fun smartIn(group: List<SmartKind>) =
         if (tokens.isEmpty()) group else group.filter { matchesAll(normalizeForSearch(it.label), tokens) }
-    val smart = remember(query) { smartIn(SmartKind.entries.filter { it !in statKinds }) } // Favorites first
+    val smart = remember(query) { smartIn(SmartKind.entries.filter { it !in statKinds && it !in TIDY_KINDS }) } // Favorites first
     val statSmart = remember(query) { smartIn(SmartKind.entries.filter { it in statKinds }) }
+    val tidySmart = remember(query) { smartIn(SmartKind.entries.filter { it in TIDY_KINDS }) }
+    val tidyCounts = remember(songs, sub) { if (sub != 2) emptyMap() else TIDY_KINDS.associateWith { smartList(it, songs, emptyMap()).size } }
+    val incomplete = remember(songs, sub) { if (sub != 2) emptyList() else incompleteAlbumSongs(songs) }
     val showStatsRow = tokens.isEmpty() || matchesAll("listening stats", tokens)
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -580,10 +602,10 @@ private fun PlaylistsTab(
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            SearchField(query, onQuery, if (sub == 0) "Search playlists" else "Search stats", Modifier.weight(1f))
+            SearchField(query, onQuery, when (sub) { 0 -> "Search playlists"; 1 -> "Search stats"; else -> "Search tidy lists" }, Modifier.weight(1f))
             if (sub == 0) AppButton(onClick = { creating = true }, Modifier.padding(start = 8.dp)) { Text("+ New") }
         }
-        AppTabs(listOf("Playlists", "Stats"), sub, { sub = it })
+        AppTabs(listOf("Playlists", "Stats", "Tidy"), sub, { sub = it })
         if (sub == 0) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AppButton(onClick = {
                 importLauncher.launch(arrayOf("audio/x-mpegurl", "audio/mpegurl", "application/x-mpegurl", "application/vnd.apple.mpegurl", "text/*", "*/*"))
@@ -591,14 +613,25 @@ private fun PlaylistsTab(
         }
         if (sub == 0 && all.isEmpty() && tokens.isEmpty()) Text("No playlists yet. Tap + New, import an M3U, or use a song's menu → Add to playlist.", Modifier.padding(16.dp))
         LazyColumn(Modifier.weight(1f)) {
-            items(if (sub == 0) smart else statSmart, key = { "smart-" + it.name }) { k ->
+            if (sub == 2 && tokens.isEmpty()) item(key = "match-all") {
+                val albums = incomplete.map { it.albumId }.distinct().size
+                ListItem(
+                    headlineContent = { Text("Match incomplete albums online") },
+                    supportingContent = { Text(if (albums == 0) "Every album has year, genre and album artist" else "$albums album${if (albums == 1) "" else "s"} missing a year, genre or album artist; you review each before anything is written", maxLines = 2) },
+                    leadingContent = { Icon(Icons.Filled.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary) },
+                    colors = rowColors(),
+                    modifier = Modifier.clickable { if (albums == 0) toast("Nothing to match") else onMatchAll(incomplete) },
+                )
+            }
+            items(when (sub) { 0 -> smart; 1 -> statSmart; else -> tidySmart }, key = { "smart-" + it.name }) { k ->
                 ListItem(
                     headlineContent = { Text(k.label) },
-                    supportingContent = { Text(k.blurb, maxLines = 1) },
+                    supportingContent = { Text(if (sub == 2) "${k.blurb} · ${tidyCounts[k] ?: 0}" else k.blurb, maxLines = 2) },
                     leadingContent = {
                         val icon = when (k) {
                             SmartKind.Favorites -> Icons.Filled.Star
                             in statKinds -> Icons.Filled.BarChart
+                            in TIDY_KINDS -> Icons.Filled.CleaningServices
                             else -> Icons.Filled.AutoAwesome
                         }
                         Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
@@ -684,7 +717,7 @@ private fun DetailScreen(
         Kind.Folder -> remember(songs, detail) {
             songs.filter { it.folder == detail.key }.sortedBy { it.path.lowercase() }
         }
-        Kind.Smart -> remember(songs, stats, detail, favs) { smartList(SmartKind.valueOf(detail.key), songs, stats, favs) }
+        Kind.Smart -> remember(songs, if (detail.key == SmartKind.DailyMix.name) null else stats, detail, favs) { smartList(SmartKind.valueOf(detail.key), songs, stats, favs) }
         Kind.Playlist -> {
             val entries by remember(detail) { vm.playlistEntries(detail.key.toLong()) }.collectAsState(emptyList())
             val present = entries.filter { it.song != null }
