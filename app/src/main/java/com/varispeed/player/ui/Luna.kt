@@ -60,6 +60,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
@@ -106,6 +107,7 @@ private fun DrawScope.ring(inset: Float, t: Float, topLeft: Color, bottomRight: 
  * `luna` and `aero` use one outline: `border` when sunken, `shadow` when raised.
  */
 private fun DrawScope.drawEdge(l: Luna, raised: Boolean, px: Float, rings: Int) {
+    if (l.flat) return // flat theme: surfaces are told apart by colour alone
     val p = l.p
     val t = px.coerceAtLeast(1f)
     if (l.bevel) {
@@ -141,6 +143,10 @@ fun Modifier.raisedSurface(pressed: Boolean = false, shape: Shape? = null): Modi
     val l = LocalLuna.current
     val p = l.p
     if (l.bevel) return this.background(p.face).bevelBorder(raised = !pressed)
+    if (l.flat) {
+        val fs = shape ?: l.buttonShape
+        return this.clip(fs).background(if (pressed) p.selection else p.buttonTop)
+    }
     val s = shape ?: RoundedCornerShape(l.radius)
     val top = if (pressed) darker(p.buttonBottom, 0.08f) else p.buttonTop
     val bottom = if (pressed) darker(p.buttonTop, 0.08f) else p.buttonBottom
@@ -162,6 +168,7 @@ fun Modifier.raisedSurface(pressed: Boolean = false, shape: Shape? = null): Modi
 @Composable
 fun Modifier.raisedPanel(shape: Shape = RectangleShape): Modifier {
     val l = LocalLuna.current
+    if (l.flat) return this.clip(if (shape == RectangleShape) RoundedCornerShape(l.radius) else shape).background(l.p.light)
     return this.clip(shape).background(l.p.face).bevelBorder(raised = true)
 }
 
@@ -169,6 +176,7 @@ fun Modifier.raisedPanel(shape: Shape = RectangleShape): Modifier {
 @Composable
 fun Modifier.sunkenPanel(shape: Shape = RectangleShape): Modifier {
     val l = LocalLuna.current
+    if (l.flat) return this.clip(if (shape == RectangleShape) RoundedCornerShape(l.radius) else shape).background(l.p.window)
     return this.clip(shape).background(l.p.window).bevelBorder(raised = false)
 }
 
@@ -180,6 +188,7 @@ fun Modifier.sunkenPanel(shape: Shape = RectangleShape): Modifier {
 fun Modifier.titleBar(): Modifier {
     val l = LocalLuna.current
     val p = l.p
+    if (l.flat) return this.background(p.title1)
     val brush = if (l.bevel) Brush.horizontalGradient(listOf(p.title1, p.title2)) else Brush.verticalGradient(listOf(p.title1, p.title2))
     var m = this.background(brush)
     if (l.style == ThemeStyle.Aero) {
@@ -235,12 +244,16 @@ fun AppButton(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(l.radius)
+    val shape = l.buttonShape
+    val flatDefault = l.flat && tonal
     Row(
         modifier
             .defaultMinSize(minHeight = 36.dp)
-            .raisedSurface(pressed || toggled, shape)
-            .then(if (tonal) Modifier.border(if (l.bevel) 1.dp else 2.dp, if (l.bevel) p.dark else p.selection, shape) else Modifier)
+            .then(
+                if (flatDefault) Modifier.clip(shape).background(if (pressed) darker(p.selection, 0.1f) else p.selection)
+                else Modifier.raisedSurface(pressed || toggled, shape)
+            )
+            .then(if (tonal && !l.flat) Modifier.border(if (l.bevel) 1.dp else 2.dp, if (l.bevel) p.dark else p.selection, shape) else Modifier)
             .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .drawWithContent {
                 drawContent()
@@ -256,7 +269,8 @@ fun AppButton(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CompositionLocalProvider(LocalContentColor provides if (enabled) p.text else p.text.copy(alpha = 0.5f)) {
+        val fg = if (flatDefault) p.selectionText else p.text
+        CompositionLocalProvider(LocalContentColor provides if (enabled) fg else fg.copy(alpha = 0.5f)) {
             ProvideTextStyle(MaterialTheme.typography.labelLarge) { content() }
         }
     }
@@ -308,14 +322,16 @@ fun AppSlider(
         onValueChangeFinished = onValueChangeFinished,
         thumb = {
             val l = LocalLuna.current
-            Box(Modifier.size(width = 11.dp, height = 20.dp).raisedSurface(false, if (l.bevel) RectangleShape else RoundedCornerShape(l.radius)))
+            if (l.flat) Box(Modifier.size(20.dp).clip(CircleShape).background(l.p.wave))
+            else Box(Modifier.size(width = 11.dp, height = 20.dp).raisedSurface(false, if (l.bevel) RectangleShape else RoundedCornerShape(l.radius)))
         },
         track = { state ->
             val span = state.valueRange.endInclusive - state.valueRange.start
             val frac = if (span > 0f) (state.value - state.valueRange.start) / span else 0f
             val l = LocalLuna.current
-            Box(Modifier.fillMaxWidth().height(6.dp).background(l.p.window)) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(frac.coerceIn(0f, 1f)).background(l.p.selection))
+            val trackShape = if (l.flat) RoundedCornerShape(50) else RectangleShape
+            Box(Modifier.fillMaxWidth().height(if (l.flat) 8.dp else 6.dp).clip(trackShape).background(if (l.flat) l.p.light else l.p.window)) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(frac.coerceIn(0f, 1f)).background(if (l.flat) l.p.wave else l.p.selection))
                 Box(Modifier.fillMaxSize().bevelBorder(raised = false))
             }
         },
@@ -341,6 +357,15 @@ fun TitleIconButton(onClick: () -> Unit, modifier: Modifier = Modifier, content:
         ) { CompositionLocalProvider(LocalContentColor provides l.p.text) { content() } }
         return
     }
+    if (l.flat) {
+        Box(
+            modifier.padding(4.dp).size(34.dp).clip(CircleShape)
+                .background(if (pressed) l.p.light else Color.Transparent)
+                .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { CompositionLocalProvider(LocalContentColor provides l.p.titleText) { content() } }
+        return
+    }
     val base = when {
         l.p.titleButton != Color.Unspecified -> l.p.titleButton
         l.style == ThemeStyle.Luna -> Fixed.titleBtnLuna
@@ -362,7 +387,7 @@ fun TitleIconButton(onClick: () -> Unit, modifier: Modifier = Modifier, content:
 
 /** The 2 px stripe on the front tab of luna and aero (`hover` in luna, `selection` in aero). */
 private fun Modifier.tabStripe(l: Luna): Modifier {
-    if (l.bevel) return this
+    if (l.bevel || l.flat) return this
     val c = if (l.style == ThemeStyle.Luna) l.p.hover else l.p.selection
     return this.drawWithContent {
         drawContent()
@@ -375,6 +400,32 @@ private fun Modifier.tabStripe(l: Luna): Modifier {
 fun LunaTabBar(labels: List<String>, icons: List<ImageVector>, selected: Int, showLabels: Boolean, onSelect: (Int) -> Unit) {
     val l = LocalLuna.current
     val p = l.p
+    if (l.flat) {
+        // Like Material's navigation bar: the picked tab sits in a rounded `selection` pill.
+        Row(
+            Modifier.fillMaxWidth().background(p.light).windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            labels.forEachIndexed { i, label ->
+                val on = i == selected
+                val fg = if (on) p.selectionText else p.text
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .height(if (showLabels) 56.dp else 44.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(if (on) p.selection else Color.Transparent)
+                        .clickable(role = Role.Tab) { onSelect(i) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(icons[i], label, Modifier.size(22.dp), tint = fg)
+                    if (showLabels) Text(label, fontSize = 11.sp, maxLines = 1, color = fg, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+                }
+            }
+        }
+        return
+    }
     Row(
         Modifier.fillMaxWidth().background(p.face).bevelBorder(raised = true).windowInsetsPadding(WindowInsets.navigationBars).padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -403,6 +454,19 @@ fun LunaTabBar(labels: List<String>, icons: List<ImageVector>, selected: Int, sh
 @Composable
 fun AppToggle(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val l = LocalLuna.current
+    if (l.flat) {
+        val shape = RoundedCornerShape(6.dp)
+        Box(
+            modifier.padding(4.dp).size(22.dp).clip(shape)
+                .background(if (checked) l.p.wave else Color.Transparent)
+                .border(2.dp, if (checked) l.p.wave else l.p.dark, shape)
+                .clickable(role = Role.Checkbox) { onChange(!checked) },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) Icon(Icons.Filled.Check, "On", Modifier.size(16.dp), tint = if (l.p.wave.luminance() > 0.5f) Fixed.black else Fixed.white)
+        }
+        return
+    }
     Box(
         modifier
             .padding(4.dp)
@@ -450,16 +514,16 @@ fun AppTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifi
             Box(
                 Modifier
                     .padding(end = 2.dp)
-                    .height(if (on) 38.dp else 35.dp)
-                    .clip(RoundedCornerShape(topStart = l.radius, topEnd = l.radius))
-                    .background(if (on) p.face else p.light)
+                    .height(if (l.flat) 36.dp else if (on) 38.dp else 35.dp)
+                    .clip(if (l.flat) RoundedCornerShape(50) else RoundedCornerShape(topStart = l.radius, topEnd = l.radius))
+                    .background(if (l.flat) (if (on) p.selection else Color.Transparent) else if (on) p.face else p.light)
                     .bevelBorder(raised = true)
                     .then(if (on) Modifier.tabStripe(l) else Modifier)
                     .clickable(role = Role.Tab) { onSelect(i) }
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label, color = p.text, maxLines = 1, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+                Text(label, color = if (l.flat && on) p.selectionText else p.text, maxLines = 1, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
             }
         }
     }
@@ -470,7 +534,7 @@ fun AppTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifi
 @Composable
 fun AppSpinner(modifier: Modifier = Modifier) {
     androidx.compose.material3.CircularProgressIndicator(
-        modifier, color = LocalLuna.current.p.selection, trackColor = androidx.compose.ui.graphics.Color.Transparent,
+        modifier, color = LocalLuna.current.let { if (it.flat) it.p.wave else it.p.selection }, trackColor = androidx.compose.ui.graphics.Color.Transparent,
     )
 }
 
@@ -490,7 +554,7 @@ fun AppSeekBar(
     val l = LocalLuna.current
     var widthPx by remember { mutableIntStateOf(1) }
     var dragging by remember { mutableStateOf(false) }
-    val thumbW = 14.dp
+    val thumbW = if (l.flat) 18.dp else 14.dp
     val density = androidx.compose.ui.platform.LocalDensity.current
     fun frac(x: Float) = (x / widthPx.coerceAtLeast(1)).coerceIn(0f, 1f)
     Box(
@@ -509,8 +573,8 @@ fun AppSeekBar(
             },
         contentAlignment = Alignment.CenterStart,
     ) {
-        Box(Modifier.fillMaxWidth().height(8.dp).background(l.p.window)) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).background(l.p.selection))
+        Box(Modifier.fillMaxWidth().height(if (l.flat) 10.dp else 8.dp).clip(if (l.flat) RoundedCornerShape(50) else RectangleShape).background(if (l.flat) l.p.light else l.p.window)) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).background(if (l.flat) l.p.wave else l.p.selection))
             Box(Modifier.fillMaxSize().bevelBorder(raised = false))
         }
         listOf(markA, markB).forEach { m ->
@@ -522,7 +586,9 @@ fun AppSeekBar(
         }
         // The thumb sits so its centre follows the fraction.
         val x = with(density) { (fraction.coerceIn(0f, 1f) * (widthPx - thumbW.toPx())).toDp() }
-        Box(
+        if (l.flat) {
+            Box(Modifier.offset(x = x).size(if (dragging) thumbW + 4.dp else thumbW).clip(CircleShape).background(l.p.wave))
+        } else Box(
             Modifier.offset(x = x).size(width = thumbW, height = if (dragging) 28.dp else 22.dp)
                 .raisedSurface(dragging, if (l.bevel) RectangleShape else RoundedCornerShape(l.radius)),
         )

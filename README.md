@@ -168,3 +168,8 @@ Musicolet backups are Blowfish (ECB) encrypted with a fixed key; once decrypted 
   - The crossfade and sleep-timer volumes are forced back to full whenever no fade is running (an interrupted fade could previously leave the volume down).
   - The varispeed and effects stages replace NaN/infinite samples with silence and clear their filters, so one bad sample can no longer silence everything after it.
   - **Settings > About > Copy playback log** copies a log of the last ~400 events (song changes, volume, speed, errors, underruns, sleep timer and crossfade steps). It lives in memory only. If a song starts silent again, press that button right away and send me the text.
+
+## Update 18: Material You (flat) theme
+- New theme **Material You (flat)** in Settings > Appearance > Theme, with light and dark modes. On Android 12 and newer its colours come from your wallpaper (dynamic colour); on older versions it uses Material's standard purple palette. The Color setting overrides the accent (highlights, sliders, checkboxes) if you pick one other than Default.
+- Flat means no bevels, outlines or gradients: surfaces are told apart by tone only. Buttons are filled pills, the default button is filled with the accent, tabs are pills, the bottom bar is a navigation bar with a rounded highlight on the current tab, sliders and the seek bar have round thumbs, checkboxes are rounded, search and text fields are rounded outlines, and panels, menus and dialogs have rounded corners.
+- The home-screen widget follows the theme too. Dynamic colours change when the wallpaper does after the app is reopened.

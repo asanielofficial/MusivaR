@@ -30,7 +30,8 @@ fun SearchField(
         OutlinedTextFieldDefaults.colors(
             focusedContainerColor = luna.list, unfocusedContainerColor = luna.list,
             focusedTextColor = luna.text, unfocusedTextColor = luna.text,
-            unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent,
+            unfocusedBorderColor = if (luna.flat) luna.p.dark else Color.Transparent,
+            focusedBorderColor = if (luna.flat) luna.p.wave else Color.Transparent,
             focusedLeadingIconColor = luna.text, unfocusedLeadingIconColor = luna.text,
             focusedTrailingIconColor = luna.text, unfocusedTrailingIconColor = luna.text,
             focusedPlaceholderColor = luna.text.copy(alpha = 0.6f),
@@ -52,8 +53,8 @@ fun SearchField(
         },
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Search),
         colors = colors,
-        shape = if (luna.enabled) RectangleShape else OutlinedTextFieldDefaults.shape,
-        modifier = if (luna.enabled) modifier.bevelBorder(raised = false) else modifier,
+        shape = if (luna.flat) androidx.compose.foundation.shape.RoundedCornerShape(28.dp) else if (luna.enabled) RectangleShape else OutlinedTextFieldDefaults.shape,
+        modifier = if (luna.enabled && !luna.flat) modifier.bevelBorder(raised = false) else modifier,
     )
 }
 
@@ -73,7 +74,8 @@ fun AppTextField(value: String, onChange: (String) -> Unit, label: String, modif
         OutlinedTextFieldDefaults.colors(
             focusedContainerColor = luna.list, unfocusedContainerColor = luna.list,
             focusedTextColor = luna.text, unfocusedTextColor = luna.text,
-            unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent,
+            unfocusedBorderColor = if (luna.flat) luna.p.dark else Color.Transparent,
+            focusedBorderColor = if (luna.flat) luna.p.wave else Color.Transparent,
             focusedLabelColor = luna.text, unfocusedLabelColor = luna.text.copy(alpha = 0.75f),
         )
     } else {
@@ -81,7 +83,7 @@ fun AppTextField(value: String, onChange: (String) -> Unit, label: String, modif
     }
     OutlinedTextField(
         value = value, onValueChange = onChange, label = { Text(label) }, singleLine = true, colors = colors,
-        shape = if (luna.enabled) RectangleShape else OutlinedTextFieldDefaults.shape,
-        modifier = if (luna.enabled) modifier.bevelBorder(raised = false) else modifier,
+        shape = if (luna.flat) androidx.compose.foundation.shape.RoundedCornerShape(12.dp) else if (luna.enabled) RectangleShape else OutlinedTextFieldDefaults.shape,
+        modifier = if (luna.enabled && !luna.flat) modifier.bevelBorder(raised = false) else modifier,
     )
 }

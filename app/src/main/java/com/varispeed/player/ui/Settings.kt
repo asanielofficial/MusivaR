@@ -103,6 +103,12 @@ private fun AppearanceTab(store: ThemeStore) {
         ChipRow(ThemeMode.entries, t.mode, { it.label }) { store.update(t.copy(mode = it)); app.widgetUpdater.refresh() }
         Text("Theme", style = MaterialTheme.typography.bodyMedium)
         ChipRow(ThemeStyle.entries, t.style, { it.label }) { store.update(t.copy(style = it)); app.widgetUpdater.refresh() }
+        if (t.style == ThemeStyle.Material) {
+            Text(
+                "Material You takes its colours from your wallpaper on Android 12 and newer (a standard purple palette on older versions). Pick a Color below to override the accent.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
         Text("Color", style = MaterialTheme.typography.bodyMedium)
         ChipRow(ThemeColours.all, ThemeColours.find(t.colour), { it.label }) { store.update(t.copy(colour = it.id)); app.widgetUpdater.refresh() }
         Text(

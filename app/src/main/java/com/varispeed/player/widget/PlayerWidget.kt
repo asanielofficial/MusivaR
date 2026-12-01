@@ -32,7 +32,7 @@ internal fun buildWidgetViews(ctx: Context, player: Player?): RemoteViews {
     val v = RemoteViews(ctx.packageName, R.layout.widget_player)
     // Colours come from the current theme: `face` background, `text` for the title and glyphs, `shadow`-tone artist line.
     val th = ctx.app.themeStore.theme
-    val pal = paletteFor(th)
+    val pal = paletteFor(th, ctx)
     v.setInt(R.id.widget_root, "setBackgroundColor", pal.face.toArgb())
     v.setTextColor(R.id.widget_title, pal.text.toArgb())
     v.setTextColor(R.id.widget_artist, pal.text.copy(alpha = 0.75f).toArgb())

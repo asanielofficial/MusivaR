@@ -31,11 +31,12 @@ import kotlin.math.sqrt
 /** Theme and mode are two separate settings (THEMING.md section 1). */
 enum class ThemeMode(val label: String) { Light("Light"), Dark("Dark") }
 
-/** The three themes. [id] is what gets saved; an unknown id falls back to [Classic]. */
+/** The themes. [id] is what gets saved; an unknown id falls back to [Classic]. */
 enum class ThemeStyle(val id: String, val label: String) {
     Classic("classic", "Windows Classic"),
     Luna("luna", "Luna (XP style)"),
-    Aero("aero", "Aero (7 style)");
+    Aero("aero", "Aero (7 style)"),
+    Material("material", "Material You (flat)");
 
     companion object {
         fun fromId(id: String?): ThemeStyle = entries.firstOrNull { it.id == id } ?: Classic
@@ -114,7 +115,7 @@ fun isDarkPalette(p: Palette) =
 
 /** The resolved look handed to every component: the palette, the style that decides how edges are drawn, and the mode. */
 @Immutable
-class Luna(val style: ThemeStyle, val dark: Boolean, val p: Palette) {
+class Luna(val style: ThemeStyle, val dark: Boolean, val p: Palette, val base: ColorScheme? = null) {
     /** Always true now: every theme is custom drawn. Kept so call sites read the same as before. */
     val enabled: Boolean get() = true
     val panel: Color get() = p.face
@@ -122,17 +123,26 @@ class Luna(val style: ThemeStyle, val dark: Boolean, val p: Palette) {
     val text: Color get() = p.text
     val titleText: Color get() = p.titleText
     val bevel: Boolean get() = style == ThemeStyle.Classic
-    val radius get() = if (bevel) 0.dp else 3.dp
+
+    /** The flat Material You theme: no edges or gradients, rounded shapes, filled buttons. */
+    val flat: Boolean get() = style == ThemeStyle.Material
+    val radius get() = if (bevel) 0.dp else if (flat) 14.dp else 3.dp
+    val buttonShape: androidx.compose.ui.graphics.Shape get() = if (flat) RoundedCornerShape(50) else RoundedCornerShape(radius)
 }
 
 val LocalLuna = staticCompositionLocalOf { Luna(ThemeStyle.Classic, false, Palettes.classicLight) }
 
-fun buildLuna(t: AppTheme): Luna = Luna(t.style, t.mode == ThemeMode.Dark, paletteFor(t))
+fun buildLuna(t: AppTheme, ctx: android.content.Context? = null): Luna {
+    val dark = t.mode == ThemeMode.Dark
+    // With the Color setting at "default", Material widgets use the real (wallpaper) scheme; otherwise the palette decides.
+    val base = if (t.style == ThemeStyle.Material && t.colour == "default") materialScheme(ctx, dark) else null
+    return Luna(t.style, dark, paletteFor(t, ctx), base)
+}
 
 /** The palette for all three settings: mode, theme and Color. */
-fun paletteFor(t: AppTheme): Palette {
+fun paletteFor(t: AppTheme, ctx: android.content.Context? = null): Palette {
     val dark = t.mode == ThemeMode.Dark
-    val base = Palettes.of(t.style.id, dark)
+    val base = if (t.style == ThemeStyle.Material) materialPalette(materialScheme(ctx, dark)) else Palettes.of(t.style.id, dark)
     val colour = ThemeColours.find(t.colour).value ?: return readable(base)
     return readable(withColour(base, t.style, dark, colour))
 }
@@ -244,6 +254,7 @@ private fun contrastRatio(a: Color, b: Color): Float {
 
 /** Material roles for the widgets that are not custom drawn (menus, dialogs, text fields, list items). */
 private fun schemeFor(l: Luna): ColorScheme {
+    l.base?.let { return it }
     val p = l.p
     val base = if (l.dark) darkColorScheme() else lightColorScheme()
     // `primary` tints icons and text on face/window, so use `wave` where it reads at 4.5:1 on both, else plain `text`.
@@ -259,8 +270,8 @@ private fun schemeFor(l: Luna): ColorScheme {
         surfaceTint = accent,
         surfaceContainerLowest = p.window, surfaceContainerLow = p.window,
         // Menus use surfaceContainer: `face` in bevel, `window` otherwise. Dialogs use surfaceContainerHigh: `face`.
-        surfaceContainer = if (l.bevel) p.face else p.window,
-        surfaceContainerHigh = p.face, surfaceContainerHighest = p.light,
+        surfaceContainer = if (l.bevel) p.face else if (l.flat) p.light else p.window,
+        surfaceContainerHigh = if (l.flat) p.light else p.face, surfaceContainerHighest = p.light,
         outline = p.border, outlineVariant = p.shadow,
     )
 }
@@ -268,12 +279,12 @@ private fun schemeFor(l: Luna): ColorScheme {
 @Composable
 fun MusivaRTheme(store: ThemeStore, content: @Composable () -> Unit) {
     val t = store.theme
-    val luna = remember(t.mode, t.style, t.colour) { buildLuna(t) }
+    val ctx = LocalContext.current
+    val luna = remember(t.mode, t.style, t.colour) { buildLuna(t, ctx) }
     val scheme = remember(luna) { schemeFor(luna) }
     val dark = luna.dark
 
     // Keep status/navigation bar icon colors in step with the chosen mode.
-    val ctx = LocalContext.current
     val activity = ctx as? ComponentActivity
     DisposableEffect(activity, dark) {
         val clear = android.graphics.Color.TRANSPARENT
