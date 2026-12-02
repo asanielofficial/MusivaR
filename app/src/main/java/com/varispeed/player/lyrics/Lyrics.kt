@@ -23,7 +23,8 @@ fun parseLyrics(raw: String): Lyrics? {
     for (line in raw.lines()) {
         val t = line.trim()
         if (t.isEmpty()) { plain.add(LrcLine(-1, "")); continue }
-        Regex("""^\[offset:\s*(-?\d+)]""", RegexOption.IGNORE_CASE).find(t)?.let { offset = it.groupValues[1].toLong(); continue }
+        val off = Regex("""^\[offset:\s*(-?\d+)]""", RegexOption.IGNORE_CASE).find(t)
+        if (off != null) { offset = off.groupValues[1].toLong(); continue }
         if (Regex("""^\[[a-zA-Z]+:.*]$""").matches(t)) continue // [ar:], [ti:], [al:] and so on
         val stamps = stamp.findAll(t).toList()
         val text = stamp.replace(t, "").trim()
