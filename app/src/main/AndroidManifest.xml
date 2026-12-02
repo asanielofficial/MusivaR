@@ -55,7 +55,8 @@
 
         <receiver
             android:name=".widget.PlayerWidget"
-            android:exported="false">
+            android:exported="false"
+            android:label="MusivaR Bar">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -63,5 +64,65 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_player_info" />
         </receiver>
+        <receiver
+            android:name=".widget.PlayerBigWidget"
+            android:exported="false"
+            android:label="MusivaR Player">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_big_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.ArtWidget"
+            android:exported="false"
+            android:label="MusivaR Cover">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_art_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.QueueWidget"
+            android:exported="false"
+            android:label="MusivaR Up next">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_queue_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.SpeedWidget"
+            android:exported="false"
+            android:label="MusivaR Varispeed">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_speed_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.QuickWidget"
+            android:exported="false"
+            android:label="MusivaR Quick start">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quick_info" />
+        </receiver>
+
+        <service
+            android:name=".widget.QueueWidgetService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
     </application>
 </manifest>

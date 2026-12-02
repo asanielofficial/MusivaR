@@ -198,6 +198,27 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
             player.play()
         }
     }
+    // A widget button: open Now Playing, or start shuffle all / the daily mix / favorites once the library is loaded.
+    val launch = ctx.app.pendingLaunch
+    LaunchedEffect(launch, songs) {
+        when (launch) {
+            null -> {}
+            "now" -> { if (player.mediaItemCount > 0) showPlayer = true; ctx.app.pendingLaunch = null }
+            else -> if (songs.isNotEmpty()) {
+                val list = when (launch) {
+                    "shuffle" -> songs
+                    "daily" -> smartList(SmartKind.DailyMix, songs, stats, favoriteKeys)
+                    "favorites" -> songs.filter { it.statsKey in favoriteKeys }
+                    else -> emptyList()
+                }
+                if (list.isNotEmpty()) {
+                    player.shuffleModeEnabled = launch != "daily"
+                    playList(list, if (launch == "daily") 0 else (0 until list.size).random())
+                } else android.widget.Toast.makeText(ctx, if (launch == "favorites") "No favorites yet" else "Nothing to play", android.widget.Toast.LENGTH_SHORT).show()
+                ctx.app.pendingLaunch = null
+            }
+        }
+    }
     val actions = remember {
         SongActions(
             playNext = { s ->

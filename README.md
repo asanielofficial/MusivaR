@@ -173,3 +173,13 @@ Musicolet backups are Blowfish (ECB) encrypted with a fixed key; once decrypted 
 - New theme **Material You (flat)** in Settings > Appearance > Theme, with light and dark modes. On Android 12 and newer its colours come from your wallpaper (dynamic colour); on older versions it uses Material's standard purple palette. The Color setting overrides the accent (highlights, sliders, checkboxes) if you pick one other than Default.
 - Flat means no bevels, outlines or gradients: surfaces are told apart by tone only. Buttons are filled pills, the default button is filled with the accent, tabs are pills, the bottom bar is a navigation bar with a rounded highlight on the current tab, sliders and the seek bar have round thumbs, checkboxes are rounded, search and text fields are rounded outlines, and panels, menus and dialogs have rounded corners.
 - The home-screen widget follows the theme too. Dynamic colours change when the wallpaper does after the app is reopened.
+
+## Update 19: six widgets
+Long-press the home screen > Widgets > MusivaR. All of them follow the app theme (including Material You and dark mode) with rounded cards that match the theme, and update as the music changes. Resize them: they show less when small.
+- **MusivaR Bar** (4x1, shrinks to 2x1): cover, title, artist, previous / play / next and a progress line. Tap the cover or text to open Now Playing.
+- **MusivaR Player** (4x2): larger cover, title/artist/album, progress bar with elapsed and remaining time, shuffle, previous, play, next, repeat, a favorite heart and a speed readout when the speed is not 1.0.
+- **MusivaR Cover** (2x2): the cover fills the widget with the title and controls over a fade. Tap the cover to open Now Playing.
+- **MusivaR Up next** (4x3, scrollable): the next songs in play order (so it follows shuffle), with covers; the playing one is highlighted. Tap a song to jump to it.
+- **MusivaR Varispeed** (4x2): speed and pitch in semitones with -1, -0.1, reset, +0.1 and +1 buttons. It changes the live speed like the in-app control and saves it per song if that setting is on.
+- **MusivaR Quick start** (4x1): Shuffle all, Daily mix, Favorites (these open the app and start playing) and Resume/Pause.
+The progress lines tick once a second only while music is playing and the screen is on, so they don't use battery otherwise. Widgets already on your home screen (the old bar) keep working.

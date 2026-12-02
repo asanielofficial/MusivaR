@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         takeSharedLink(intent)
+        takeLaunch(intent)
         setContent {
             MusivaRTheme(application.app.themeStore) { Root(vm) }
         }
@@ -43,6 +44,12 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         takeSharedLink(intent)
+        takeLaunch(intent)
+    }
+
+    /** A widget button asked for something (open Now Playing, shuffle all, ...). */
+    private fun takeLaunch(i: android.content.Intent?) {
+        i?.getStringExtra(com.varispeed.player.widget.EXTRA_LAUNCH)?.let { application.app.pendingLaunch = it }
     }
 
     /** A link shared from another app opens the downloads screen. */

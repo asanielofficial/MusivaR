@@ -1,0 +1,312 @@
+package com.varispeed.player.widget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.net.Uri
+import android.view.View
+import android.widget.RemoteViews
+import androidx.compose.ui.graphics.toArgb
+import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import com.varispeed.player.R
+import com.varispeed.player.app
+import com.varispeed.player.data.EXTRA_STATS_KEY
+import com.varispeed.player.ui.MainActivity
+import com.varispeed.player.ui.Palette
+import com.varispeed.player.ui.ThemeStyle
+import com.varispeed.player.ui.formatTime
+import com.varispeed.player.ui.paletteFor
+import com.varispeed.player.ui.rateToSemitones
+import kotlin.math.abs
+
+internal const val W_PKG = "com.varispeed.player.widget."
+internal const val ACT_PLAY = W_PKG + "PLAY"
+internal const val ACT_PREV = W_PKG + "PREV"
+internal const val ACT_NEXT = W_PKG + "NEXT"
+internal const val ACT_SHUFFLE = W_PKG + "SHUFFLE"
+internal const val ACT_REPEAT = W_PKG + "REPEAT"
+internal const val ACT_FAV = W_PKG + "FAV"
+internal const val ACT_JUMP = W_PKG + "JUMP"
+internal const val ACT_SPEED = W_PKG + "SPEED"
+internal const val ACT_RESUME = W_PKG + "RESUME"
+
+/** Read by MainActivity: "now", "shuffle", "daily" or "favorites". */
+const val EXTRA_LAUNCH = "musivar.launch"
+
+enum class WidgetKind { Bar, Big, Art, Queue, Speed, Quick }
+
+/** The app theme turned into the colours a widget needs. */
+internal class Look(val p: Palette, val style: ThemeStyle) {
+    val text get() = p.text.toArgb()
+    val dim get() = p.text.copy(alpha = 0.7f).toArgb()
+    val accent get() = p.wave.toArgb()
+    val face get() = p.face.toArgb()
+    val track get() = p.text.copy(alpha = 0.2f).toArgb()
+    val chip get() = p.light.toArgb()
+    val cardRes: Int
+        get() = when (style) {
+            ThemeStyle.Classic -> R.drawable.widget_card_0
+            ThemeStyle.Material -> R.drawable.widget_card_24
+            else -> R.drawable.widget_card_8
+        }
+}
+
+internal fun lookOf(ctx: Context): Look {
+    val th = ctx.app.themeStore.theme
+    return Look(paletteFor(th, ctx), th.style)
+}
+
+/** Everything about the player the widgets show, read once per refresh. */
+internal class Snap(
+    val has: Boolean, val title: String, val artist: String, val album: String, val playing: Boolean,
+    val fav: Boolean, val shuffle: Boolean, val repeat: Int, val posMs: Long, val durMs: Long, val speed: Float,
+    val queueSize: Int,
+)
+
+@UnstableApi
+internal fun snapOf(ctx: Context, player: Player): Snap {
+    val item = player.currentMediaItem
+    val md = item?.mediaMetadata
+    val key = md?.extras?.getString(EXTRA_STATS_KEY)
+    val dur = player.duration
+    return Snap(
+        has = item != null,
+        title = md?.title?.toString() ?: "MusivaR",
+        artist = if (item == null) "Tap to open" else md?.artist?.toString().orEmpty(),
+        album = md?.albumTitle?.toString().orEmpty(),
+        playing = player.playWhenReady && player.playbackState != Player.STATE_ENDED,
+        fav = key != null && ctx.app.favorites.isFav(key),
+        shuffle = player.shuffleModeEnabled,
+        repeat = player.repeatMode,
+        posMs = player.currentPosition.coerceAtLeast(0L),
+        durMs = if (dur == C.TIME_UNSET || dur < 0) 0L else dur,
+        speed = player.playbackParameters.speed,
+        queueSize = player.mediaItemCount,
+    )
+}
+
+internal object WidgetViews {
+    private fun rv(ctx: Context, layout: Int) = RemoteViews(ctx.packageName, layout)
+
+    private fun card(v: RemoteViews, l: Look) {
+        v.setImageViewResource(R.id.w_card, l.cardRes)
+        v.setInt(R.id.w_card, "setColorFilter", l.face)
+    }
+
+    private fun icon(v: RemoteViews, id: Int, res: Int, color: Int) {
+        v.setImageViewResource(id, res)
+        v.setInt(id, "setColorFilter", color)
+    }
+
+    private fun text(v: RemoteViews, id: Int, s: String, color: Int) {
+        v.setTextViewText(id, s)
+        v.setTextColor(id, color)
+    }
+
+    private fun art(v: RemoteViews, id: Int, bmp: Bitmap?, l: Look) {
+        if (bmp != null) {
+            v.setInt(id, "setColorFilter", 0) // clears the tint a placeholder may have left
+            v.setImageViewBitmap(id, bmp)
+        } else {
+            v.setImageViewResource(id, R.drawable.ic_w_note)
+            v.setInt(id, "setColorFilter", l.dim)
+        }
+    }
+
+    private fun vis(v: RemoteViews, id: Int, show: Boolean) = v.setViewVisibility(id, if (show) View.VISIBLE else View.GONE)
+
+    fun open(ctx: Context, launch: String?, code: Int): PendingIntent {
+        val i = Intent(ctx, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        if (launch != null) i.putExtra(EXTRA_LAUNCH, launch)
+        return PendingIntent.getActivity(ctx, code, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
+    fun act(ctx: Context, action: String, code: Int, extras: (Intent.() -> Unit)? = null): PendingIntent {
+        val i = Intent(ctx, PlayerWidget::class.java).setAction(action)
+        extras?.invoke(i)
+        return PendingIntent.getBroadcast(ctx, code, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
+    /** A thin rounded progress bar drawn in the theme colours (the stock ProgressBar can't be tinted before Android 12). */
+    fun progress(l: Look, frac: Float): Bitmap {
+        val w = 480
+        val h = 12
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.color = l.track
+        c.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), h / 2f, h / 2f, paint)
+        if (frac > 0f) {
+            paint.color = l.accent
+            c.drawRoundRect(RectF(0f, 0f, maxOf(h.toFloat(), w * frac.coerceIn(0f, 1f)), h.toFloat()), h / 2f, h / 2f, paint)
+        }
+        return b
+    }
+
+    fun frac(s: Snap) = if (s.durMs > 0) (s.posMs.toFloat() / s.durMs).coerceIn(0f, 1f) else 0f
+
+    private fun controls(v: RemoteViews, ctx: Context, l: Look, s: Snap, codeBase: Int, tint: Int = l.text) {
+        icon(v, R.id.w_prev, R.drawable.ic_w_prev, tint)
+        icon(v, R.id.w_play, if (s.playing) R.drawable.ic_w_pause else R.drawable.ic_w_play, tint)
+        icon(v, R.id.w_next, R.drawable.ic_w_next, tint)
+        v.setOnClickPendingIntent(R.id.w_prev, act(ctx, ACT_PREV, codeBase + 1))
+        v.setOnClickPendingIntent(R.id.w_play, act(ctx, ACT_PLAY, codeBase + 2))
+        v.setOnClickPendingIntent(R.id.w_next, act(ctx, ACT_NEXT, codeBase + 3))
+    }
+
+    fun build(kind: WidgetKind, ctx: Context, l: Look, s: Snap, art: Bitmap?, wDp: Int, hDp: Int, id: Int): RemoteViews = when (kind) {
+        WidgetKind.Bar -> bar(ctx, l, s, art, wDp)
+        WidgetKind.Big -> big(ctx, l, s, art, wDp, hDp)
+        WidgetKind.Art -> artWidget(ctx, l, s, art, wDp)
+        WidgetKind.Queue -> queue(ctx, l, s, id)
+        WidgetKind.Speed -> speed(ctx, l, s, hDp)
+        WidgetKind.Quick -> quick(ctx, l, s, hDp)
+    }
+
+    private fun bar(ctx: Context, l: Look, s: Snap, art: Bitmap?, w: Int): RemoteViews {
+        val v = rv(ctx, R.layout.widget_player)
+        card(v, l)
+        art(v, R.id.w_art, art, l)
+        text(v, R.id.w_title, s.title, l.text)
+        text(v, R.id.w_artist, s.artist, l.dim)
+        controls(v, ctx, l, s, 100)
+        vis(v, R.id.w_prev, w >= 210)
+        vis(v, R.id.w_next, w >= 170)
+        v.setImageViewBitmap(R.id.w_progress, progress(l, frac(s)))
+        val now = open(ctx, if (s.has) "now" else null, 110)
+        v.setOnClickPendingIntent(R.id.widget_root, now)
+        v.setOnClickPendingIntent(R.id.w_art, now)
+        v.setOnClickPendingIntent(R.id.w_text, now)
+        return v
+    }
+
+    private fun big(ctx: Context, l: Look, s: Snap, art: Bitmap?, w: Int, h: Int): RemoteViews {
+        val v = rv(ctx, R.layout.widget_big)
+        card(v, l)
+        art(v, R.id.w_art, art, l)
+        text(v, R.id.w_title, s.title, l.text)
+        text(v, R.id.w_artist, s.artist, l.dim)
+        text(v, R.id.w_album, s.album, l.dim)
+        val st = rateToSemitones(s.speed.toDouble())
+        text(v, R.id.w_speed, "×%.3f  ·  %+.2f st".format(s.speed, st), l.accent)
+        vis(v, R.id.w_album, h >= 130 && s.album.isNotEmpty())
+        vis(v, R.id.w_speed, abs(s.speed - 1f) > 0.0005f)
+        vis(v, R.id.w_times, h >= 130)
+        text(v, R.id.w_elapsed, formatTime(s.posMs), l.dim)
+        text(v, R.id.w_remaining, if (s.durMs > 0) "-" + formatTime(s.durMs - s.posMs) else "", l.dim)
+        v.setImageViewBitmap(R.id.w_progress, progress(l, frac(s)))
+
+        controls(v, ctx, l, s, 200)
+        icon(v, R.id.w_shuffle, R.drawable.ic_w_shuffle, if (s.shuffle) l.accent else l.dim)
+        icon(
+            v, R.id.w_repeat,
+            if (s.repeat == Player.REPEAT_MODE_ONE) R.drawable.ic_w_repeat_one else R.drawable.ic_w_repeat,
+            if (s.repeat != Player.REPEAT_MODE_OFF) l.accent else l.dim,
+        )
+        icon(v, R.id.w_fav, if (s.fav) R.drawable.ic_w_heart else R.drawable.ic_w_heart_off, if (s.fav) l.accent else l.dim)
+        v.setOnClickPendingIntent(R.id.w_shuffle, act(ctx, ACT_SHUFFLE, 204))
+        v.setOnClickPendingIntent(R.id.w_repeat, act(ctx, ACT_REPEAT, 205))
+        v.setOnClickPendingIntent(R.id.w_fav, act(ctx, ACT_FAV, 206))
+        vis(v, R.id.w_shuffle, w >= 220)
+        vis(v, R.id.w_repeat, w >= 220)
+        val now = open(ctx, if (s.has) "now" else null, 210)
+        v.setOnClickPendingIntent(R.id.widget_root, now)
+        v.setOnClickPendingIntent(R.id.w_art, now)
+        v.setOnClickPendingIntent(R.id.w_text, now)
+        return v
+    }
+
+    private fun artWidget(ctx: Context, l: Look, s: Snap, art: Bitmap?, w: Int): RemoteViews {
+        val v = rv(ctx, R.layout.widget_art)
+        card(v, l)
+        val white = 0xFFFFFFFF.toInt()
+        art(v, R.id.w_art, art, l)
+        // Over a cover the text sits on a dark fade and is white; without one it uses the theme text colour.
+        val on = if (art != null) white else l.text
+        vis(v, R.id.w_scrim, art != null)
+        text(v, R.id.w_title, s.title, on)
+        text(v, R.id.w_artist, s.artist, if (art != null) 0xCCFFFFFF.toInt() else l.dim)
+        controls(v, ctx, l, s, 300, on)
+        vis(v, R.id.w_prev, w >= 190)
+        vis(v, R.id.w_next, w >= 150)
+        vis(v, R.id.w_artist, w >= 150)
+        val now = open(ctx, if (s.has) "now" else null, 310)
+        v.setOnClickPendingIntent(R.id.widget_root, now)
+        v.setOnClickPendingIntent(R.id.w_art, now)
+        v.setOnClickPendingIntent(R.id.w_text, now)
+        return v
+    }
+
+    private fun queue(ctx: Context, l: Look, s: Snap, id: Int): RemoteViews {
+        val v = rv(ctx, R.layout.widget_queue)
+        card(v, l)
+        text(v, R.id.w_header, if (s.queueSize > 0) "Up next · ${s.queueSize} in queue" else "Up next", l.text)
+        text(v, R.id.w_empty, "Nothing queued. Tap to open MusivaR.", l.dim)
+        controls(v, ctx, l, s, 400)
+        val svc = Intent(ctx, QueueWidgetService::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+        svc.data = Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME))
+        v.setRemoteAdapter(R.id.w_list, svc)
+        v.setEmptyView(R.id.w_list, R.id.w_empty)
+        val tmpl = Intent(ctx, PlayerWidget::class.java).setAction(ACT_JUMP)
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (android.os.Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+        v.setPendingIntentTemplate(R.id.w_list, PendingIntent.getBroadcast(ctx, 410, tmpl, flags))
+        val now = open(ctx, if (s.has) "now" else null, 411)
+        v.setOnClickPendingIntent(R.id.w_header, now)
+        v.setOnClickPendingIntent(R.id.w_empty, now)
+        return v
+    }
+
+    private fun speed(ctx: Context, l: Look, s: Snap, h: Int): RemoteViews {
+        val v = rv(ctx, R.layout.widget_speed)
+        card(v, l)
+        val st = rateToSemitones(s.speed.toDouble())
+        text(v, R.id.w_caption, "Varispeed", l.dim)
+        text(v, R.id.w_song, if (s.has) s.title else "", l.dim)
+        text(v, R.id.w_readout, "%+.2f st".format(st), l.text)
+        text(v, R.id.w_readout2, "×%.4f  ·  A4 = %.1f Hz".format(s.speed, 440.0 * s.speed), l.dim)
+        vis(v, R.id.w_head, h >= 120)
+        vis(v, R.id.w_readout2, h >= 100)
+        val off = abs(st) > 0.005
+        val chips = listOf(
+            Triple(R.id.b_m1, -1.0, 500), Triple(R.id.b_m01, -0.1, 501), Triple(R.id.b_p01, 0.1, 503), Triple(R.id.b_p1, 1.0, 504),
+        )
+        for ((bid, delta, code) in chips) {
+            v.setOnClickPendingIntent(bid, act(ctx, ACT_SPEED, code) { putExtra("delta", delta) })
+        }
+        v.setOnClickPendingIntent(R.id.b_reset, act(ctx, ACT_SPEED, 502) { putExtra("reset", true) })
+        for (bg in intArrayOf(R.id.b_m1_bg, R.id.b_m01_bg, R.id.b_p01_bg, R.id.b_p1_bg)) v.setInt(bg, "setColorFilter", l.chip)
+        v.setInt(R.id.b_reset_bg, "setColorFilter", if (off) l.p.selection.toArgb() else l.chip)
+        for (lbl in intArrayOf(R.id.b_m1_label, R.id.b_m01_label, R.id.b_p01_label, R.id.b_p1_label)) v.setTextColor(lbl, l.text)
+        v.setTextColor(R.id.b_reset_label, if (off) l.p.selectionText.toArgb() else l.text)
+        v.setOnClickPendingIntent(R.id.widget_root, open(ctx, if (s.has) "now" else null, 510))
+        return v
+    }
+
+    private fun quick(ctx: Context, l: Look, s: Snap, h: Int): RemoteViews {
+        val v = rv(ctx, R.layout.widget_quick)
+        card(v, l)
+        fun btn(box: Int, iconId: Int, labelId: Int, res: Int, pi: PendingIntent) {
+            icon(v, iconId, res, l.accent)
+            v.setTextColor(labelId, l.text)
+            vis(v, labelId, h >= 66)
+            v.setOnClickPendingIntent(box, pi)
+        }
+        btn(R.id.q_shuffle, R.id.q_shuffle_icon, R.id.q_shuffle_label, R.drawable.ic_w_shuffle, open(ctx, "shuffle", 600))
+        btn(R.id.q_daily, R.id.q_daily_icon, R.id.q_daily_label, R.drawable.ic_w_spark, open(ctx, "daily", 601))
+        btn(R.id.q_fav, R.id.q_fav_icon, R.id.q_fav_label, R.drawable.ic_w_heart, open(ctx, "favorites", 602))
+        btn(
+            R.id.q_resume, R.id.q_resume_icon, R.id.q_resume_label,
+            if (s.playing) R.drawable.ic_w_pause else R.drawable.ic_w_play, act(ctx, ACT_RESUME, 603),
+        )
+        v.setTextViewText(R.id.q_resume_label, if (s.playing) "Pause" else "Resume")
+        return v
+    }
+}

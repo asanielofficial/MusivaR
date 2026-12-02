@@ -1,127 +1,258 @@
 package com.varispeed.player.widget
 
-import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
 import android.widget.RemoteViews
+import androidx.core.content.ContextCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
+import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import com.varispeed.player.R
 import com.varispeed.player.app
-import com.varispeed.player.playback.PlaybackService
-import com.varispeed.player.ui.MainActivity
-import com.varispeed.player.ui.paletteFor
-import androidx.compose.ui.graphics.toArgb
+import com.varispeed.player.ui.ArtCache
+import com.varispeed.player.ui.formatTime
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.io.File
 
-private const val ACTION_PREV = "com.varispeed.player.widget.PREV"
-private const val ACTION_PLAY = "com.varispeed.player.widget.PLAY"
-private const val ACTION_NEXT = "com.varispeed.player.widget.NEXT"
-
-private fun action(ctx: Context, a: String, code: Int): PendingIntent =
-    PendingIntent.getBroadcast(
-        ctx, code, Intent(ctx, PlayerWidget::class.java).setAction(a),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
-
-/** Builds the widget's views from the current player state. */
+/** Shared by every widget: updates are drawn by [WidgetUpdater]; button presses arrive as broadcasts. */
 @UnstableApi
-internal fun buildWidgetViews(ctx: Context, player: Player?): RemoteViews {
-    val v = RemoteViews(ctx.packageName, R.layout.widget_player)
-    // Colours come from the current theme: `face` background, `text` for the title and glyphs, `shadow`-tone artist line.
-    val th = ctx.app.themeStore.theme
-    val pal = paletteFor(th, ctx)
-    v.setInt(R.id.widget_root, "setBackgroundColor", pal.face.toArgb())
-    v.setTextColor(R.id.widget_title, pal.text.toArgb())
-    v.setTextColor(R.id.widget_artist, pal.text.copy(alpha = 0.75f).toArgb())
-    for (id in intArrayOf(R.id.widget_prev, R.id.widget_play, R.id.widget_next)) v.setInt(id, "setColorFilter", pal.text.toArgb())
-    val item = player?.currentMediaItem
-    val md = item?.mediaMetadata
-    v.setTextViewText(R.id.widget_title, md?.title?.toString() ?: "MusivaR")
-    v.setTextViewText(R.id.widget_artist, if (item == null) "Tap to open" else md?.artist?.toString().orEmpty())
-    val playing = player?.playWhenReady == true && player.playbackState != Player.STATE_ENDED
-    v.setImageViewResource(
-        R.id.widget_play,
-        if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
-    )
-    v.setOnClickPendingIntent(R.id.widget_prev, action(ctx, ACTION_PREV, 1))
-    v.setOnClickPendingIntent(R.id.widget_play, action(ctx, ACTION_PLAY, 2))
-    v.setOnClickPendingIntent(R.id.widget_next, action(ctx, ACTION_NEXT, 3))
-    val open = PendingIntent.getActivity(
-        ctx, 4, Intent(ctx, MainActivity::class.java),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
-    v.setOnClickPendingIntent(R.id.widget_root, open)
-    return v
-}
+abstract class BaseWidget : AppWidgetProvider() {
+    override fun onEnabled(context: Context) {
+        context.app.widgetUpdater.start()
+    }
 
-/** Home-screen widget: song title, artist, previous / play-pause / next. Tapping the text opens the app. */
-@UnstableApi
-class PlayerWidget : AppWidgetProvider() {
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        context.app.widgetUpdater.start()
+        context.app.widgetUpdater.refresh()
+    }
 
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        val player = if (context.app.widgetUpdater.hasPlayer) context.app.player else null
-        for (id in ids) manager.updateAppWidget(id, buildWidgetViews(context, player))
-        context.app.widgetUpdater.start() // make sure it follows the player
+    override fun onAppWidgetOptionsChanged(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: android.os.Bundle) {
+        context.app.widgetUpdater.refresh()
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        when (intent.action) {
-            ACTION_PREV, ACTION_PLAY, ACTION_NEXT -> handle(context, intent.action!!)
-            else -> super.onReceive(context, intent)
-        }
-    }
-
-    private fun handle(context: Context, a: String) {
-        val player = context.app.player
-        if (player.mediaItemCount == 0) {
-            context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            return
-        }
-        when (a) {
-            ACTION_PREV -> player.seekToPreviousMediaItem()
-            ACTION_NEXT -> player.seekToNextMediaItem()
-            ACTION_PLAY -> if (player.isPlaying || player.playWhenReady) player.pause() else {
-                if (player.playbackState == Player.STATE_IDLE) player.prepare()
-                player.play()
-                // Keep the media session / notification alive so playback survives in the background.
-                try {
-                    context.startService(Intent(context, PlaybackService::class.java))
-                } catch (_: Exception) {
-                }
-            }
-        }
+        if (intent.action?.startsWith(W_PKG) == true) WidgetActions.handle(context, intent) else super.onReceive(context, intent)
     }
 }
+
+/** Compact bar (4x1). Its class name is kept so widgets already placed keep working. */
+@UnstableApi
+class PlayerWidget : BaseWidget()
+
+@UnstableApi
+class PlayerBigWidget : BaseWidget()
+
+@UnstableApi
+class ArtWidget : BaseWidget()
+
+@UnstableApi
+class QueueWidget : BaseWidget()
+
+@UnstableApi
+class SpeedWidget : BaseWidget()
+
+@UnstableApi
+class QuickWidget : BaseWidget()
 
 /** Keeps every placed widget in step with the player. */
 @UnstableApi
 class WidgetUpdater(private val context: Context, private val player: Player) : Player.Listener {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val handler = Handler(Looper.getMainLooper())
+    private val mgr: AppWidgetManager get() = AppWidgetManager.getInstance(context)
     private var started = false
     val hasPlayer: Boolean get() = started
+
+    private var artKey: String? = null
+    private var artBmp: Bitmap? = null
+    private var artJob: Job? = null
+    private var look: Look? = null
+    private var pending = false
+
+    private val kinds = listOf(
+        PlayerWidget::class.java to WidgetKind.Bar,
+        PlayerBigWidget::class.java to WidgetKind.Big,
+        ArtWidget::class.java to WidgetKind.Art,
+        QueueWidget::class.java to WidgetKind.Queue,
+        SpeedWidget::class.java to WidgetKind.Speed,
+        QuickWidget::class.java to WidgetKind.Quick,
+    )
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            if (i.action == Intent.ACTION_SCREEN_ON) refresh() else handler.removeCallbacks(tick)
+        }
+    }
 
     fun start() {
         if (started) return
         started = true
         player.addListener(this)
+        try {
+            ContextCompat.registerReceiver(
+                context, screenReceiver,
+                IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) },
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        } catch (_: Exception) {
+        }
         refresh()
     }
 
+    /** Redraws all widgets soon; a burst of player events becomes one redraw. */
     fun refresh() {
-        try {
-            val mgr = AppWidgetManager.getInstance(context)
-            val ids = mgr.getAppWidgetIds(ComponentName(context, PlayerWidget::class.java))
-            if (ids.isEmpty()) return
-            val views = buildWidgetViews(context, player)
-            for (id in ids) mgr.updateAppWidget(id, views)
-        } catch (_: Exception) {
+        if (pending) return
+        pending = true
+        handler.post {
+            pending = false
+            try {
+                redraw()
+            } catch (_: Exception) {
+            }
         }
     }
 
-    override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) = refresh()
+    private fun ids(cls: Class<*>): IntArray = mgr.getAppWidgetIds(ComponentName(context, cls))
+
+    private fun redraw() {
+        if (kinds.all { ids(it.first).isEmpty() }) return
+        val item = player.currentMediaItem
+        val key = item?.mediaId
+        if (key == artKey) {
+            pushAll(artBmp)
+        } else {
+            artJob?.cancel()
+            artJob = scope.launch {
+                val b = if (item == null) null else loadArt(item)
+                artKey = key
+                artBmp = b
+                try {
+                    pushAll(b)
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    private suspend fun loadArt(item: MediaItem): Bitmap? {
+        val uri = item.localConfiguration?.uri ?: return null
+        return try {
+            ArtCache.get(context, item.mediaId, uri, File(item.mediaId).parent, 512)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun buildQueue() {
+        val out = ArrayList<QueueEntry>()
+        val tl: Timeline = player.currentTimeline
+        if (!tl.isEmpty) {
+            var i = player.currentMediaItemIndex
+            val cur = i
+            var n = 0
+            while (i != C.INDEX_UNSET && i in 0 until player.mediaItemCount && n < 40) {
+                val mi = player.getMediaItemAt(i)
+                val md = mi.mediaMetadata
+                out.add(
+                    QueueEntry(
+                        index = i, id = mi.mediaId, title = md.title?.toString() ?: "", artist = md.artist?.toString().orEmpty(),
+                        uri = mi.localConfiguration?.uri, folder = File(mi.mediaId).parent, current = i == cur,
+                    )
+                )
+                i = tl.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+                n++
+            }
+        }
+        QueueSnapshot.items = out
+    }
+
+    private fun pushAll(art: Bitmap?) {
+        val l = lookOf(context)
+        look = l
+        val s = snapOf(context, player)
+        buildQueue()
+        for ((cls, kind) in kinds) {
+            val ids = ids(cls)
+            if (ids.isEmpty()) continue
+            for (id in ids) {
+                val o = mgr.getAppWidgetOptions(id)
+                val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
+                val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 60)
+                mgr.updateAppWidget(id, WidgetViews.build(kind, context, l, s, art, w, h, id))
+            }
+            if (kind == WidgetKind.Queue) mgr.notifyAppWidgetViewDataChanged(ids, R.id.w_list)
+        }
+        ensureTick()
+    }
+
+    // ---- live progress: once a second, only while playing, the screen is on, and a bar/player widget exists
+
+    private val tick = object : Runnable {
+        override fun run() {
+            if (tickable() && tickProgress()) handler.postDelayed(this, 1000)
+        }
+    }
+
+    private fun tickable(): Boolean {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        return started && player.isPlaying && pm.isInteractive
+    }
+
+    private fun ensureTick() {
+        handler.removeCallbacks(tick)
+        if (tickable()) handler.postDelayed(tick, 1000)
+    }
+
+    private fun tickProgress(): Boolean {
+        val l = look ?: return false
+        val bar = ids(PlayerWidget::class.java)
+        val big = ids(PlayerBigWidget::class.java)
+        if (bar.isEmpty() && big.isEmpty()) return false
+        val s = snapOf(context, player)
+        val bmp = WidgetViews.progress(l, WidgetViews.frac(s))
+        try {
+            if (bar.isNotEmpty()) {
+                val rv = RemoteViews(context.packageName, R.layout.widget_player)
+                rv.setImageViewBitmap(R.id.w_progress, bmp)
+                mgr.partiallyUpdateAppWidget(bar, rv)
+            }
+            if (big.isNotEmpty()) {
+                val rv = RemoteViews(context.packageName, R.layout.widget_big)
+                rv.setImageViewBitmap(R.id.w_progress, bmp)
+                rv.setTextViewText(R.id.w_elapsed, formatTime(s.posMs))
+                rv.setTextViewText(R.id.w_remaining, if (s.durMs > 0) "-" + formatTime(s.durMs - s.posMs) else "")
+                mgr.partiallyUpdateAppWidget(big, rv)
+            }
+        } catch (_: Exception) {
+            return false
+        }
+        return true
+    }
+
+    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = refresh()
     override fun onMediaMetadataChanged(mediaMetadata: androidx.media3.common.MediaMetadata) = refresh()
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = refresh()
     override fun onPlaybackStateChanged(playbackState: Int) = refresh()
+    override fun onIsPlayingChanged(isPlaying: Boolean) = refresh()
+    override fun onTimelineChanged(timeline: Timeline, reason: Int) = refresh()
+    override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = refresh()
+    override fun onRepeatModeChanged(repeatMode: Int) = refresh()
+    override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) = refresh()
+    override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) = refresh()
 }
