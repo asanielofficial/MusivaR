@@ -205,3 +205,8 @@ Not supported: artist pages, Spotify-made playlists via the API, and the Spotify
 - **Saved queue**: the download queue is written to disk after every change and survives closing the app or a crash. Waiting and interrupted downloads come back **paused** (turn on "Resume the download queue on app start" to continue automatically).
 - **Pause / resume**: per download and for the whole queue (Pause all, Resume all, Cancel waiting). yt-dlp can't be suspended, so a paused running download starts over when resumed.
 - **Bigger searches**: search result counts go up to 1000, and a "Search deeper" button re-runs the search with the next size. Playlist links (YouTube, and Spotify with API keys) already list every track; the downloads list is built to handle 1000+ rows.
+
+## Update 22
+
+- Hearting or un-hearting a song in the app now refreshes the widgets right away.
+- The sleep timer dialog has **+5 min** and **+15 min** buttons to extend a running countdown.

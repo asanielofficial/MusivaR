@@ -44,7 +44,7 @@ class VarispeedApp : Application() {
     val prefs: SharedPreferences by lazy { getSharedPreferences("varispeed", MODE_PRIVATE) }
     val settings: AppSettings by lazy { AppSettings(prefs) }
     val playLog: PlayLog by lazy { PlayLog(this) }
-    val favorites: Favorites by lazy { Favorites(prefs) }
+    val favorites: Favorites by lazy { Favorites(prefs).also { f -> f.onChange = { runCatching { widgetUpdater.refresh() } } } }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     /** Must first be touched on the main thread. */

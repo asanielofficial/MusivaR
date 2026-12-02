@@ -39,17 +39,18 @@ class SleepTimer(
         private set
 
     private var job: Job? = null
+    private var endAt = 0L
     private var endListener: Player.Listener? = null
 
     fun startMinutes(minutes: Int) {
         cancel()
-        val end = SystemClock.elapsedRealtime() + minutes * 60_000L
+        endAt = SystemClock.elapsedRealtime() + minutes * 60_000L
         remainingMs = minutes * 60_000L
         active = true
         Diag.log("sleep timer: $minutes min, fade=${settings.sleepFade}")
         job = scope.launch {
             while (true) {
-                val rem = end - SystemClock.elapsedRealtime()
+                val rem = endAt - SystemClock.elapsedRealtime()
                 remainingMs = rem.coerceAtLeast(0L)
                 applyFade(rem)
                 if (rem <= 0L) {
@@ -61,6 +62,14 @@ class SleepTimer(
                 delay(200)
             }
         }
+    }
+
+    /** Adds time to a running countdown (does nothing for the end-of-song mode). */
+    fun extend(minutes: Int) {
+        if (!active || endOfSong) return
+        endAt += minutes * 60_000L
+        remainingMs = (endAt - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        Diag.log("sleep timer: +$minutes min")
     }
 
     fun startEndOfSong() {

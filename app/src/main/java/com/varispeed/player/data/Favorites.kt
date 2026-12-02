@@ -10,6 +10,9 @@ class Favorites(private val prefs: SharedPreferences) {
     var keys: Set<String> by mutableStateOf(prefs.getStringSet(PREF, emptySet())?.toSet() ?: emptySet())
         private set
 
+    /** Called after every change, e.g. to refresh widgets. */
+    var onChange: (() -> Unit)? = null
+
     fun isFav(key: String) = key in keys
 
     fun set(key: String, fav: Boolean) = setMany(listOf(key), fav)
@@ -19,6 +22,7 @@ class Favorites(private val prefs: SharedPreferences) {
     fun setMany(list: Collection<String>, fav: Boolean) {
         keys = if (fav) keys + list else keys - list.toSet()
         prefs.edit().putStringSet(PREF, HashSet(keys)).apply()
+        onChange?.invoke()
     }
 
     fun merge(list: Collection<String>) {

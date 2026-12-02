@@ -29,6 +29,12 @@ fun SleepTimerDialog(timer: SleepTimer, settings: AppSettings, onDismiss: () -> 
                         else "Stops in ${formatTime(timer.remainingMs)}.",
                         style = MaterialTheme.typography.titleSmall,
                     )
+                    if (!timer.endOfSong) {
+                        androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                            AppButton(onClick = { timer.extend(5) }) { Text("+5 min") }
+                            AppButton(onClick = { timer.extend(15) }) { Text("+15 min") }
+                        }
+                    }
                     AppButton(onClick = { timer.cancel(); onDismiss() }, Modifier.fillMaxWidth()) { Text("Cancel timer") }
                 }
                 Text("Stop after", style = MaterialTheme.typography.bodyMedium)
