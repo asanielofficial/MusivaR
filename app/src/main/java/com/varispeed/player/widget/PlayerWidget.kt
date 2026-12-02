@@ -82,6 +82,7 @@ class WidgetUpdater(private val context: Context, private val player: Player) : 
     private var artKey: String? = null
     private var artBmp: Bitmap? = null
     private var artJob: Job? = null
+    private var artVersion = ArtCache.version
     private var look: Look? = null
     private var pending = false
 
@@ -134,13 +135,15 @@ class WidgetUpdater(private val context: Context, private val player: Player) : 
         if (kinds.all { ids(it.first).isEmpty() }) return
         val item = player.currentMediaItem
         val key = item?.mediaId
+        if (artVersion != ArtCache.version) { artVersion = ArtCache.version; artKey = null } // art was changed in a file
         if (key == artKey) {
             pushAll(artBmp)
         } else {
             artJob?.cancel()
             artJob = scope.launch {
                 val b = if (item == null) null else loadArt(item)
-                artKey = key
+                // A song whose art couldn't be loaded is tried again on the next redraw instead of being remembered as artless.
+                artKey = if (b != null || item == null) key else null
                 artBmp = b
                 try {
                     pushAll(b)
@@ -153,10 +156,21 @@ class WidgetUpdater(private val context: Context, private val player: Player) : 
     private suspend fun loadArt(item: MediaItem): Bitmap? {
         val uri = item.localConfiguration?.uri ?: return null
         return try {
-            ArtCache.get(context, item.mediaId, uri, File(item.mediaId).parent, 512)
+            ArtCache.get(context, item.mediaId, uri, File(item.mediaId).parent, 400)?.let { fit(it) }
         } catch (_: Exception) {
             null
         }
+    }
+
+    /**
+     * Widget images travel to the launcher in a size-limited package. A cover decoded at up to twice the requested size
+     * (a 1000 px embedded picture is 4 MB) made the whole update fail, so no art showed. Keep it small.
+     */
+    private fun fit(b: Bitmap, max: Int = 360): Bitmap {
+        val m = maxOf(b.width, b.height)
+        if (m <= max) return b
+        val s = max.toFloat() / m
+        return Bitmap.createScaledBitmap(b, (b.width * s).toInt().coerceAtLeast(1), (b.height * s).toInt().coerceAtLeast(1), true)
     }
 
     private fun buildQueue() {
@@ -194,7 +208,13 @@ class WidgetUpdater(private val context: Context, private val player: Player) : 
                 val o = mgr.getAppWidgetOptions(id)
                 val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
                 val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 60)
-                mgr.updateAppWidget(id, WidgetViews.build(kind, context, l, s, art, w, h, id))
+                try {
+                    mgr.updateAppWidget(id, WidgetViews.build(kind, context, l, s, art, w, h, id))
+                } catch (e: Exception) {
+                    // Most likely the image was too big for the launcher; draw without art rather than not at all.
+                    com.varispeed.player.playback.Diag.log("widget update failed with art: ${e.javaClass.simpleName} ${e.message?.take(80)}")
+                    runCatching { mgr.updateAppWidget(id, WidgetViews.build(kind, context, l, s, null, w, h, id)) }
+                }
             }
             if (kind == WidgetKind.Queue) mgr.notifyAppWidgetViewDataChanged(ids, R.id.w_list)
         }

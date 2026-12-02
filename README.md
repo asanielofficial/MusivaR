@@ -217,3 +217,7 @@ Not supported: artist pages, Spotify-made playlists via the API, and the Spotify
 - Lyrics are read from `Song.lrc` (or `Song.txt`) next to the file, else from the app's own storage.
 - **Download lyrics** fetches them from [LRCLIB](https://lrclib.net) (free, no account), preferring timed lyrics, by title, artist, album and length. They are saved as `Song.lrc` next to the song when that folder is writable, so other players can use them too. Settings → Library → Lyrics can fetch missing lyrics automatically when the view opens (off by default).
 - Lyrics embedded inside the audio tags aren't read yet.
+
+## Update 24: widget album art fix
+
+Covers decoded at up to ~1000 px made the widget update too big for the launcher, which dropped the whole update (no art). Widget art is now scaled to 360 px, a failed update retries without art (and is noted in the playback log), a song whose art failed to load is retried on the next redraw instead of being remembered as artless, and widgets refresh when cover art is changed in a file.
