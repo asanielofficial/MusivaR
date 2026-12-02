@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.automirrored.filled.Notes
 import com.varispeed.player.data.splitArtists
 import com.varispeed.player.data.EXTRA_ALBUM_ID
 import androidx.compose.foundation.rememberScrollState
@@ -140,6 +141,7 @@ fun NowPlaying(
     var pickArtist by remember { mutableStateOf<List<String>?>(null) }
     var showQueue by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
+    var showLyrics by rememberSaveable { mutableStateOf(false) }
     val app = LocalContext.current.app
     val timer = app.sleepTimer
     androidx.activity.compose.BackHandler(enabled = showQueue && !showCover) { showQueue = false }
@@ -207,6 +209,12 @@ fun NowPlaying(
                             )
                         }
                     }
+                    TitleIconButton(onClick = { showLyrics = !showLyrics }) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.Notes, "Lyrics",
+                            tint = if (showLyrics) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                        )
+                    }
                     TitleIconButton(onClick = { showSleep = true }) { Icon(Icons.Filled.Bedtime, "Sleep timer") }
                     TitleIconButton(onClick = { showQueue = true }) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "Queue") }
                     Box {
@@ -247,7 +255,8 @@ fun NowPlaying(
                 contentAlignment = Alignment.Center,
             ) {
                 val side = minOf(maxWidth, maxHeight)
-                ui.item?.let { mi ->
+                if (showLyrics) LyricsView(ui)
+                else ui.item?.let { mi ->
                     ArtImage(
                         key = mi.mediaId,
                         uri = mi.localConfiguration?.uri,

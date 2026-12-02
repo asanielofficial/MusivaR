@@ -197,6 +197,17 @@ private fun LibraryTab(songCount: Int, onRescan: () -> Unit) {
             style = MaterialTheme.typography.bodySmall,
         )
     }
+    Section("Lyrics") {
+        ToggleRow(
+            "Download missing lyrics automatically", appSettings.lyricsAuto, { appSettings.lyricsAuto = it },
+            "Opening the lyrics view on a song without lyrics fetches them from LRCLIB (lrclib.net, free, no account). Off by default; there is also a Download button.",
+        )
+        Text(
+            "Lyrics are read from Song.lrc (or .txt) next to the song file, else from the app's own storage. Downloaded lyrics are saved the same way, " +
+                "so other players can use them too when the app has access to the Music folder.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
     Section("Online tag matching") {
         AppTextField(appSettings.discogsToken, { appSettings.discogsToken = it.trim() }, "Discogs personal token (optional)")
         Text(

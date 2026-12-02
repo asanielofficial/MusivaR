@@ -210,3 +210,10 @@ Not supported: artist pages, Spotify-made playlists via the API, and the Spotify
 
 - Hearting or un-hearting a song in the app now refreshes the widgets right away.
 - The sleep timer dialog has **+5 min** and **+15 min** buttons to extend a running countdown.
+
+## Update 23: synced lyrics
+
+- A lyrics button on Now playing swaps the cover for the lyrics. Timed (LRC) lyrics highlight and scroll with playback and a tap on a line jumps there; plain lyrics just scroll. ±0.5 s nudges the timing for a song.
+- Lyrics are read from `Song.lrc` (or `Song.txt`) next to the file, else from the app's own storage.
+- **Download lyrics** fetches them from [LRCLIB](https://lrclib.net) (free, no account), preferring timed lyrics, by title, artist, album and length. They are saved as `Song.lrc` next to the song when that folder is writable, so other players can use them too. Settings → Library → Lyrics can fetch missing lyrics automatically when the view opens (off by default).
+- Lyrics embedded inside the audio tags aren't read yet.

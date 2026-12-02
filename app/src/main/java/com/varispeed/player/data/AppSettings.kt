@@ -113,6 +113,8 @@ class AppSettings(prefs: SharedPreferences) {
     var spotifyClientId by PrefString(prefs, "sp_client_id", "")
     var spotifyClientSecret by PrefString(prefs, "sp_client_secret", "")
     /** Sort downloads into Artist/Album folders, and resume the saved queue on app start instead of leaving it paused. */
+    /** Download lyrics from LRCLIB automatically when the lyrics view opens on a song without any. */
+    var lyricsAuto by PrefBool(prefs, "lyrics_auto", false)
     var dlOrganize by PrefBool(prefs, "dl_organize", true)
     var dlAutoResume by PrefBool(prefs, "dl_auto_resume", false)
     var ytdlNightly by PrefBool(prefs, "ytdl_nightly", false)
