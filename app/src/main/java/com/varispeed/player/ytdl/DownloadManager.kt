@@ -19,6 +19,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.varispeed.player.app
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -122,6 +123,19 @@ class DownloadManager(private val context: Context, private val settings: AppSet
     }
 
     init { restore() }
+
+    /** Downloads songs found in the Search tab. Their YouTube address is known, so nothing needs matching. */
+    fun enqueueOnline(tracks: List<OnlineTrack>) {
+        val sep = settings.artistSeparators.firstOrNull() ?: ';'
+        for (t in tracks) {
+            if (jobs.any { it.sp?.id == t.id && (it.status == DlStatus.Queued || it.status == DlStatus.Running || it.status == DlStatus.Paused) }) continue
+            val job = DlJob(nextId++, t.watchUrl, t.title, null, null, t.toSp(sep))
+            job.resolved = t.watchUrl
+            jobs.add(job)
+        }
+        save()
+        ensureWorker()
+    }
 
     fun pause(job: DlJob) {
         when (job.status) {
@@ -255,6 +269,7 @@ class DownloadManager(private val context: Context, private val settings: AppSet
                             { p, d -> main.post { job.progress = p.coerceIn(0f, 1f); if (d.isNotEmpty()) job.detail = d } },
                             sp,
                         )
+                        runCatching { context.app.onlineLibrary.markDownloaded(sp?.id, file.absolutePath) }
                         file to listOfNotNull(matchNote, note).joinToString(" ").ifBlank { null }
                     }
                 }

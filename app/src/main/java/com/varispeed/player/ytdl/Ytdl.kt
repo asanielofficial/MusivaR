@@ -106,7 +106,7 @@ object Ytdl {
             else -> "ytsearch$count:$text"
         }
         val req = YoutubeDLRequest(target)
-        if (!isUrl) req.addOption("--playlist-end", count.toString())
+        if (!isUrl || text.contains("music.youtube.com/search")) req.addOption("--playlist-end", count.toString())
         req.addOption("--flat-playlist")
         req.addOption("--dump-single-json")
         req.addOption("--no-warnings")

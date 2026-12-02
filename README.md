@@ -221,3 +221,13 @@ Not supported: artist pages, Spotify-made playlists via the API, and the Spotify
 ## Update 24: widget album art fix
 
 Covers decoded at up to ~1000 px made the widget update too big for the launcher, which dropped the whole update (no art). Widget art is now scaled to 360 px, a failed update retries without art (and is noted in the playback log), a song whose art failed to load is retried on the next redraw instead of being remembered as artless, and widgets refresh when cover art is changed in a file.
+
+## Update 25: Search tab (YouTube Music streaming)
+
+A new **Search** tab searches YouTube Music with yt-dlp. Filters: Songs, Albums, Playlists, Videos, and **Saved**.
+
+- **Play** streams the song straight into the player (varispeed, effects, queue, widgets, sleep timer all work). The stream address is looked up just before playback and expires after a few hours, so it is fetched again when needed. Albums and playlists play from the first track; tapping a result opens it to play, add or download single tracks.
+- **+ (add to library)** saves the song (or every track of an album or playlist) in the app's own list (the **Saved** filter). Saved songs get their artist, album and cover filled in once they have been looked up or played.
+- **Download** queues the song in the normal download queue (so pause/resume, the Artist/Album folders and tagging all apply). Title, artist, album, track number (for albums) and the square cover are kept in the file's tags. When it finishes, the Saved entry plays from the file instead of streaming, and favorites and play history, which are keyed by title and artist, carry over to the downloaded file.
+
+Limits: streamed songs are not in the Songs tab or in playlists (they live under Search → Saved), the saved queue is not restored for streamed songs after a restart, and YouTube sometimes refuses a stream (the app retries with other clients). Streaming needs a connection.

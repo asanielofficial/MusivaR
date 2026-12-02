@@ -1,0 +1,192 @@
+package com.varispeed.player.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.media3.common.util.UnstableApi
+import com.varispeed.player.app
+import com.varispeed.player.ytdl.LookupEntry
+import com.varispeed.player.ytdl.OnlineSearch
+import com.varispeed.player.ytdl.OnlineSection
+import com.varispeed.player.ytdl.OnlineTrack
+import com.varispeed.player.ytdl.Stream
+import com.varispeed.player.ytdl.isCollection
+
+private fun fmt(sec: Int) = if (sec <= 0) "" else "%d:%02d".format(sec / 60, sec % 60)
+
+@Composable
+private fun RowButtons(
+    onPlay: () -> Unit, saved: Boolean, onAdd: (() -> Unit)?, onDownload: () -> Unit, downloaded: Boolean = false,
+) {
+    IconButton(onClick = onPlay, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.PlayArrow, "Play") }
+    if (onAdd != null) IconButton(onClick = onAdd, enabled = !saved, modifier = Modifier.size(40.dp)) {
+        Icon(if (saved) Icons.Filled.Check else Icons.Filled.Add, if (saved) "In library" else "Add to library")
+    }
+    IconButton(onClick = onDownload, enabled = !downloaded, modifier = Modifier.size(40.dp)) {
+        Icon(if (downloaded) Icons.Filled.Check else Icons.Filled.Download, if (downloaded) "Downloaded" else "Download")
+    }
+}
+
+@Composable
+private fun EntryRow(title: String, sub: String, onClick: (() -> Unit)?, buttons: @Composable () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickableRow(onClick) else Modifier).padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+            if (sub.isNotBlank()) Text(sub, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+        }
+        buttons()
+    }
+}
+
+private fun Modifier.clickableRow(onClick: () -> Unit) = this.then(Modifier.clickable(onClick = onClick))
+
+/** Search YouTube Music (songs, albums, playlists), stream, add to the library or download. */
+@UnstableApi
+@Composable
+fun OnlineSearchTab(search: OnlineSearch) {
+    val ctx = LocalContext.current
+    val lib = ctx.app.onlineLibrary
+    val detail = search.detail
+    BackHandler(enabled = detail != null) { search.closeDetail() }
+
+    Column(Modifier.fillMaxSize().padding(8.dp)) {
+        if (detail != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { search.closeDetail() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                Text(detail.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+            }
+            val album = if (detail.isAlbum) detail.title else ""
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppButton(onClick = { search.playEntry(detail.entries, 0) }, enabled = detail.entries.isNotEmpty()) { Text("Play all") }
+                AppButton(onClick = { search.addMany(detail.entries, album) }, enabled = detail.entries.isNotEmpty()) { Text("Add all") }
+                AppButton(onClick = { search.downloadMany(detail.entries, album) }, enabled = detail.entries.isNotEmpty()) { Text("Download all") }
+            }
+            when {
+                detail.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { AppSpinner() }
+                detail.error != null -> Text(detail.error ?: "", Modifier.padding(12.dp))
+                else -> LazyColumn(Modifier.fillMaxSize()) {
+                    items(detail.entries.size) { i ->
+                        val e = detail.entries[i]
+                        val id = Stream.videoIdOf(e.url)
+                        val t = id?.let { lib.find(it) }
+                        EntryRow(
+                            (if (detail.isAlbum) "${i + 1}. " else "") + e.title,
+                            listOf(e.uploader.removeSuffix(" - Topic"), fmt(e.durationSec)).filter { it.isNotBlank() }.joinToString(" · "),
+                            null,
+                        ) {
+                            RowButtons(
+                                onPlay = { search.playEntry(detail.entries, i) }, saved = t != null, onAdd = { search.addEntry(e) },
+                                onDownload = { search.downloadEntry(e) }, downloaded = t?.localPath != null,
+                            )
+                        }
+                    }
+                }
+            }
+            return@Column
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppTextField(search.query, { search.query = it }, "Search YouTube Music", Modifier.weight(1f))
+            AppButton(onClick = { search.search() }, tonal = true, enabled = search.query.isNotBlank() && !search.loading) { Text("Search") }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OnlineSection.entries.forEach { s ->
+                AppChoice(s.label, !search.showSaved && search.section == s, {
+                    val changed = search.section != s || search.showSaved
+                    search.section = s
+                    search.showSaved = false
+                    if (changed && search.query.isNotBlank()) search.search()
+                })
+            }
+            AppChoice("Saved (${lib.tracks.size})", search.showSaved, { search.showSaved = true })
+        }
+
+        if (search.showSaved) {
+            if (lib.tracks.isEmpty()) {
+                Text("Nothing saved yet. Use + on a song, album or playlist to add it here. Downloaded songs also appear here, and play from the file.", Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+            } else LazyColumn(Modifier.fillMaxSize()) {
+                items(lib.tracks.size) { i ->
+                    val t: OnlineTrack = lib.tracks[i]
+                    EntryRow(
+                        t.title,
+                        listOf(t.artist, t.album, if (t.localPath != null) "Downloaded" else "Streams", fmt(t.durationSec)).filter { it.isNotBlank() }.joinToString(" · "),
+                        null,
+                    ) {
+                        RowButtons(
+                            onPlay = { search.playSaved(lib.tracks.toList(), i) }, saved = true, onAdd = null,
+                            onDownload = { search.downloadSaved(t) }, downloaded = t.localPath != null,
+                        )
+                        IconButton(onClick = { lib.remove(t.id) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Close, "Remove") }
+                    }
+                }
+            }
+            return@Column
+        }
+
+        when {
+            search.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { AppSpinner() }
+            search.error != null -> Text(search.error ?: "", Modifier.padding(12.dp))
+            search.results.isEmpty() -> Text("Search for songs, albums or playlists on YouTube Music.", Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+            else -> LazyColumn(Modifier.fillMaxSize()) {
+                items(search.results.size) { i ->
+                    val e = search.results[i]
+                    val sub = listOf(e.uploader.removeSuffix(" - Topic"), fmt(e.durationSec)).filter { it.isNotBlank() }.joinToString(" · ")
+                    if (isCollection(e.url)) {
+                        EntryRow(e.title, sub.ifBlank { if (search.section == OnlineSection.Albums) "Album" else "Playlist" }, { search.open(e) }) {
+                            RowButtons(
+                                onPlay = { search.playCollection(e) }, saved = false, onAdd = { search.addCollection(e) },
+                                onDownload = { search.downloadCollection(e) },
+                            )
+                        }
+                    } else {
+                        val t = Stream.videoIdOf(e.url)?.let { lib.find(it) }
+                        EntryRow(e.title, sub, null) {
+                            RowButtons(
+                                onPlay = { search.playEntry(search.results.filter { !isCollection(it.url) }, search.results.filter { !isCollection(it.url) }.indexOf(e)) },
+                                saved = t != null, onAdd = { search.addEntry(e) }, onDownload = { search.downloadEntry(e) },
+                                downloaded = t?.localPath != null,
+                            )
+                        }
+                    }
+                }
+                item {
+                    if (search.results.size >= search.limit && search.limit < 200) {
+                        AppButton(onClick = { search.search(more = true) }, modifier = Modifier.fillMaxWidth().padding(8.dp)) { Text("More results") }
+                    }
+                }
+            }
+        }
+    }
+}

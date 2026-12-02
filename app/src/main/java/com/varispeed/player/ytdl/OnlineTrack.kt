@@ -1,0 +1,123 @@
+package com.varispeed.player.ytdl
+
+import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import androidx.compose.runtime.mutableStateListOf
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import com.varispeed.player.data.EXTRA_ALBUM_ID
+import com.varispeed.player.data.EXTRA_STATS_KEY
+import com.varispeed.player.data.statsKeyOf
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/** A YouTube Music song that is streamed, saved to the library, or both. [localPath] is set once it has been downloaded. */
+data class OnlineTrack(
+    val id: String,
+    val title: String,
+    val artist: String = "",
+    val album: String = "",
+    val durationSec: Int = 0,
+    val thumb: String = "",
+    val year: String = "",
+    val trackNo: Int = 0,
+    val localPath: String? = null,
+) {
+    val watchUrl: String get() = "https://music.youtube.com/watch?v=$id"
+
+    /** Uses the downloaded file when it still exists, otherwise streams. */
+    fun toMediaItem(): MediaItem {
+        if (thumb.isNotBlank()) Stream.thumbs[id] = thumb
+        val local = localPath?.takeIf { File(it).isFile }
+        val extras = Bundle().apply {
+            putString(EXTRA_STATS_KEY, statsKeyOf(title, artist))
+            putLong(EXTRA_ALBUM_ID, -1L)
+        }
+        val uri = if (local != null) Uri.fromFile(File(local)) else Uri.parse("ytm:$id")
+        return MediaItem.Builder()
+            .setMediaId(local ?: "ytm:$id")
+            .setUri(uri)
+            .setMediaMetadata(
+                MediaMetadata.Builder().setTitle(title).setArtist(artist).setAlbumTitle(album)
+                    .setArtworkUri(Uri.parse(Stream.thumbFor(id))).setExtras(extras).build(),
+            )
+            .build()
+    }
+
+    /** For the download pipeline: a track whose YouTube address is already known. */
+    fun toSp(separator: Char): SpTrack {
+        val cover = thumb.takeIf { it.contains("googleusercontent") || it.contains("ggpht") }.orEmpty() // square art only
+        val artists = artist.split(separator).map { it.trim() }.filter { it.isNotEmpty() }
+        return SpTrack(id, title, artists, album, "", trackNo, 0, year, durationSec, cover)
+    }
+
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("title", title).put("artist", artist).put("album", album)
+        .put("dur", durationSec).put("thumb", thumb).put("year", year).put("no", trackNo).put("local", localPath ?: JSONObject.NULL)
+
+    companion object {
+        fun fromJson(o: JSONObject) = OnlineTrack(
+            o.optString("id"), o.optString("title"), o.optString("artist"), o.optString("album"), o.optInt("dur"),
+            o.optString("thumb"), o.optString("year"), o.optInt("no"), if (o.isNull("local")) null else o.optString("local"),
+        )
+    }
+}
+
+/** Songs added from the Search tab, kept on this device. */
+class OnlineLibrary(ctx: Context) {
+    val tracks = mutableStateListOf<OnlineTrack>()
+    private val file = File(ctx.filesDir, "online_library.json")
+    private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    init {
+        runCatching {
+            val arr = JSONArray(file.readText())
+            for (i in 0 until arr.length()) tracks.add(OnlineTrack.fromJson(arr.getJSONObject(i)))
+        }
+        tracks.forEach { if (it.thumb.isNotBlank()) Stream.thumbs[it.id] = it.thumb }
+    }
+
+    private fun save() {
+        val arr = JSONArray()
+        tracks.forEach { arr.put(it.toJson()) }
+        val text = arr.toString()
+        io.execute { runCatching { file.writeText(text) } }
+    }
+
+    fun find(id: String): OnlineTrack? = tracks.firstOrNull { it.id == id }
+    fun contains(id: String) = tracks.any { it.id == id }
+
+    fun add(list: List<OnlineTrack>): Int {
+        var n = 0
+        for (t in list) if (!contains(t.id)) { tracks.add(0, t); n++ }
+        if (n > 0) save()
+        return n
+    }
+
+    fun remove(id: String) {
+        tracks.removeAll { it.id == id }
+        save()
+    }
+
+    /** Fills in details learned later (after a play) without losing what is already known. */
+    fun update(t: OnlineTrack) {
+        val i = tracks.indexOfFirst { it.id == t.id }
+        if (i < 0) return
+        val o = tracks[i]
+        tracks[i] = o.copy(
+            title = t.title.ifBlank { o.title }, artist = t.artist.ifBlank { o.artist }, album = o.album.ifBlank { t.album },
+            durationSec = if (t.durationSec > 0) t.durationSec else o.durationSec, thumb = t.thumb.ifBlank { o.thumb },
+            year = t.year.ifBlank { o.year }, trackNo = if (o.trackNo > 0) o.trackNo else t.trackNo,
+        )
+        save()
+    }
+
+    fun markDownloaded(id: String?, path: String) {
+        if (id == null) return
+        val i = tracks.indexOfFirst { it.id == id }
+        if (i < 0) return
+        tracks[i] = tracks[i].copy(localPath = path)
+        save()
+    }
+}

@@ -53,6 +53,7 @@ class VarispeedApp : Application() {
     val player: ExoPlayer by lazy {
         val chain = VarispeedChain(VarispeedAudioProcessor(), EffectsProcessor(effects))
         ExoPlayer.Builder(this, VarispeedRenderersFactory(this, chain))
+            .setMediaSourceFactory(onlineSourceFactory())
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -83,6 +84,7 @@ class VarispeedApp : Application() {
             newPlayer = {
                 val chain = VarispeedChain(VarispeedAudioProcessor(), EffectsProcessor(effects))
                 ExoPlayer.Builder(this, VarispeedRenderersFactory(this, chain))
+                    .setMediaSourceFactory(onlineSourceFactory())
                     .setAudioAttributes(
                         AudioAttributes.Builder()
                             .setUsage(C.USAGE_MEDIA)
@@ -97,6 +99,17 @@ class VarispeedApp : Application() {
 
     val queues: QueueManager by lazy { QueueManager(this, player) }
 
+    /** Opens local files as usual and "ytm:" items by looking up their stream address first. */
+    private fun onlineSourceFactory() = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
+        androidx.media3.datasource.ResolvingDataSource.Factory(
+            androidx.media3.datasource.DefaultDataSource.Factory(this),
+            com.varispeed.player.ytdl.OnlineResolver(this),
+        ),
+    )
+
+    val onlineLibrary: com.varispeed.player.ytdl.OnlineLibrary by lazy { com.varispeed.player.ytdl.OnlineLibrary(this) }
+    val onlineSearch: com.varispeed.player.ytdl.OnlineSearch by lazy { com.varispeed.player.ytdl.OnlineSearch(this) }
+
     val downloads: DownloadManager by lazy { DownloadManager(this, settings) }
 
     /** Set by a widget button: "now", "shuffle", "daily" or "favorites". The main screen acts on it and clears it. */
@@ -107,6 +120,7 @@ class VarispeedApp : Application() {
     override fun onCreate() {
         super.onCreate()
         crossfader.start()
+        com.varispeed.player.ytdl.Stream.onResolved = { t -> android.os.Handler(android.os.Looper.getMainLooper()).post { runCatching { onlineLibrary.update(t) } } }
         widgetUpdater.start()
     }
 }

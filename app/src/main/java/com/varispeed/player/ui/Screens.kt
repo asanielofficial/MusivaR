@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -133,6 +134,7 @@ private val NAV = listOf(
     NavItem("Genres", Icons.Filled.Category),
     NavItem("Folders", Icons.Filled.Folder),
     NavItem("Playlists", Icons.AutoMirrored.Filled.QueueMusic),
+    NavItem("Search", Icons.Filled.Search),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -298,6 +300,8 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                         .padding(if (luna.enabled) 2.dp else 0.dp),
                 ) {
                     when {
+                        tab == 6 -> OnlineSearchTab(ctx.app.onlineSearch)
+
                         !hasPermission -> Column(
                             Modifier.fillMaxSize().padding(24.dp),
                             verticalArrangement = Arrangement.Center,

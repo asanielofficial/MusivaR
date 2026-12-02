@@ -77,6 +77,13 @@ object ArtCache {
     }
 
     private fun load(context: Context, uri: Uri, folder: String?, px: Int): Bitmap? {
+        if (uri.scheme == "ytm") {
+            // A streamed song: its cover is fetched from the web and cropped to a square.
+            val bytes = com.varispeed.player.ytdl.Spotify.fetchBytes(com.varispeed.player.ytdl.Stream.thumbFor(uri.schemeSpecificPart)) ?: return null
+            val bmp = decode(bytes, px) ?: return null
+            val side = minOf(bmp.width, bmp.height)
+            return if (bmp.width == bmp.height) bmp else Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
+        }
         var data: ByteArray? = null
         val r = MediaMetadataRetriever()
         try {
