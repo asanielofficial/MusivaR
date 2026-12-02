@@ -19,8 +19,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 
-enum class DlStatus { Queued, Running, Done, Failed, Cancelled }
+enum class DlStatus { Queued, Running, Paused, Done, Failed, Cancelled }
 
 class DlJob(val id: Long, val url: String, val title: String, val album: String?, val trackNo: Int?, val sp: SpTrack? = null) {
     /** The YouTube address a Spotify track was matched to. */
@@ -64,6 +67,94 @@ class DownloadManager(private val context: Context, private val settings: AppSet
 
     val activeCount: Int get() = jobs.count { it.status == DlStatus.Queued || it.status == DlStatus.Running }
 
+    private val queueFile = File(context.filesDir, "dl_queue.json")
+    private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    /** Writes the queue to disk so it survives the app being closed. Cheap enough to call after every change. */
+    private fun save() {
+        val arr = JSONArray()
+        val finished = jobs.filter { it.status == DlStatus.Done }
+        val dropDone = finished.take((finished.size - 30).coerceAtLeast(0)).toSet()
+        for (j in jobs) {
+            if (j.status == DlStatus.Cancelled || j in dropDone) continue
+            arr.put(
+                JSONObject().put("id", j.id).put("url", j.url).put("title", j.title)
+                    .put("album", j.album ?: JSONObject.NULL).put("track", j.trackNo ?: JSONObject.NULL)
+                    .put("status", j.status.name).put("resolved", j.resolved ?: JSONObject.NULL)
+                    .put("detail", if (j.status == DlStatus.Done || j.status == DlStatus.Failed) j.detail else "")
+                    .put("saved", j.savedTo ?: JSONObject.NULL)
+                    .put("sp", j.sp?.toJson() ?: JSONObject.NULL),
+            )
+        }
+        val text = JSONObject().put("next", nextId).put("jobs", arr).toString()
+        io.execute { runCatching { queueFile.writeText(text) } }
+    }
+
+    /** Brings the saved queue back. Anything that was waiting or mid-download returns paused (or queued if auto-resume is on). */
+    private fun restore() {
+        val root = runCatching { JSONObject(queueFile.readText()) }.getOrNull() ?: return
+        nextId = maxOf(nextId, root.optLong("next", 1L))
+        val arr = root.optJSONArray("jobs") ?: return
+        var waiting = 0
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val sp = o.optJSONObject("sp")?.let { runCatching { spTrackFromJson(it) }.getOrNull() }
+            val job = DlJob(
+                o.optLong("id"), o.optString("url"), o.optString("title"),
+                if (o.isNull("album")) null else o.optString("album"),
+                if (o.isNull("track")) null else o.optInt("track"), sp,
+            )
+            if (!o.isNull("resolved")) job.resolved = o.optString("resolved")
+            if (!o.isNull("saved")) job.savedTo = o.optString("saved")
+            nextId = maxOf(nextId, job.id + 1)
+            val st = runCatching { DlStatus.valueOf(o.optString("status")) }.getOrDefault(DlStatus.Failed)
+            when (st) {
+                DlStatus.Queued, DlStatus.Running, DlStatus.Paused -> {
+                    waiting++
+                    job.status = if (settings.dlAutoResume) DlStatus.Queued else DlStatus.Paused
+                    if (job.status == DlStatus.Paused) job.detail = "Paused (restored after restart)"
+                }
+                else -> { job.status = st; job.progress = if (st == DlStatus.Done) 1f else 0f; job.detail = o.optString("detail") }
+            }
+            jobs.add(job)
+        }
+        if (waiting > 0 && settings.dlAutoResume) ensureWorker()
+    }
+
+    init { restore() }
+
+    fun pause(job: DlJob) {
+        when (job.status) {
+            DlStatus.Queued -> job.status = DlStatus.Paused
+            DlStatus.Running -> {
+                job.status = DlStatus.Paused
+                Ytdl.cancel(job.id) // yt-dlp can't be suspended; it restarts from the beginning on resume
+            }
+            else -> return
+        }
+        job.detail = "Paused"
+        save()
+    }
+
+    fun resume(job: DlJob) {
+        if (job.status != DlStatus.Paused) return
+        Ytdl.clearCancel(job.id)
+        job.progress = 0f
+        job.detail = ""
+        job.status = DlStatus.Queued
+        save()
+        ensureWorker()
+    }
+
+    fun pauseAll() { jobs.toList().forEach { pause(it) } }
+
+    fun resumeAll() { jobs.toList().forEach { if (it.status == DlStatus.Paused) resume(it) } }
+
+    fun cancelWaiting() {
+        jobs.toList().forEach { if (it.status == DlStatus.Queued || it.status == DlStatus.Paused) it.status = DlStatus.Cancelled }
+        save()
+    }
+
     fun runningJob(): DlJob? = jobs.firstOrNull { it.status == DlStatus.Running }
 
     fun lookUp(input: String, source: SearchSource = SearchSource.YouTube, count: Int = 10, newestFirst: Boolean = false) {
@@ -97,18 +188,20 @@ class DownloadManager(private val context: Context, private val settings: AppSet
             jobs.add(DlJob(nextId++, e.url, e.title, playlistAsAlbum, if (playlistAsAlbum != null) i + 1 else null, e.sp))
         }
         lookup = null
+        save()
         ensureWorker()
     }
 
     fun cancel(job: DlJob) {
         when (job.status) {
-            DlStatus.Queued -> job.status = DlStatus.Cancelled
+            DlStatus.Queued, DlStatus.Paused -> job.status = DlStatus.Cancelled
             DlStatus.Running -> {
                 job.status = DlStatus.Cancelled
                 Ytdl.cancel(job.id)
             }
             else -> {}
         }
+        save()
     }
 
     fun retry(job: DlJob) {
@@ -116,11 +209,13 @@ class DownloadManager(private val context: Context, private val settings: AppSet
         job.progress = 0f
         job.detail = ""
         job.status = DlStatus.Queued
+        save()
         ensureWorker()
     }
 
     fun clearFinished() {
         jobs.removeAll { it.status == DlStatus.Done || it.status == DlStatus.Cancelled }
+        save()
     }
 
     fun updateYtdlp(nightly: Boolean) {
@@ -154,7 +249,7 @@ class DownloadManager(private val context: Context, private val settings: AppSet
                             matchNote = n
                             u
                         } else job.url
-                        if (job.status == DlStatus.Cancelled) error("Cancelled")
+                        if (job.status != DlStatus.Running) error("Stopped")
                         val (file, note) = Ytdl.download(
                             context, settings, url, job.title, job.id, job.album, job.trackNo,
                             { p, d -> main.post { job.progress = p.coerceIn(0f, 1f); if (d.isNotEmpty()) job.detail = d } },
@@ -165,6 +260,13 @@ class DownloadManager(private val context: Context, private val settings: AppSet
                 }
                 if (job.status == DlStatus.Cancelled) {
                     job.detail = "Cancelled"
+                    save()
+                    continue
+                }
+                if (job.status == DlStatus.Paused) {
+                    job.detail = "Paused"
+                    job.progress = 0f
+                    save()
                     continue
                 }
                 result.onSuccess { (file, note) ->
@@ -175,9 +277,11 @@ class DownloadManager(private val context: Context, private val settings: AppSet
                     MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), null) { _, _ ->
                         main.post { libraryVersion++ }
                     }
+                    save()
                 }.onFailure {
                     job.status = DlStatus.Failed
                     job.detail = friendly(it)
+                    save()
                 }
             }
         }

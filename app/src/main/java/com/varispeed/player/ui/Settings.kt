@@ -374,6 +374,14 @@ private fun DownloadsTab() {
     }
     Section("Folder") {
         AppTextField(s.dlDir, { s.dlDir = it }, "Folder (blank = Music/MusivaR)")
+        ToggleRow(
+            "Organize into Artist / Album folders", s.dlOrganize, { s.dlOrganize = it },
+            "Artist/Album/Song. Without an album it is Artist/Song; without an artist the song goes straight into the folder above.",
+        )
+        ToggleRow(
+            "Resume the download queue on app start", s.dlAutoResume, { s.dlAutoResume = it },
+            "The queue is always saved. When off, waiting downloads come back paused after a restart until you press Resume all.",
+        )
         val (dir, why) = Ytdl.targetDir(ctx, s)
         Text("Saving to ${dir.absolutePath}", style = MaterialTheme.typography.bodySmall)
         if (why != null) {

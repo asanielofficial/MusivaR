@@ -198,3 +198,10 @@ re-implementation of the same idea. Paste a Spotify **track, album or playlist**
    (the YouTube thumbnail is used if the cover can't be fetched). Genre isn't tagged. Playlist tracks read from the public page lack album data.
 
 Not supported: artist pages, Spotify-made playlists via the API, and the Spotify lyrics/sync features of spotDL.
+
+## Update 21: folder organization, saved download queue, deeper searches
+
+- **Artist / Album folders** (Settings → Downloads → Folder, on by default): files go to `Artist/Album/NN Title`, `Artist/Title` when there is no album, and straight into the download folder when there is no artist. The album artist (Spotify downloads) names the folder so compilations stay together.
+- **Saved queue**: the download queue is written to disk after every change and survives closing the app or a crash. Waiting and interrupted downloads come back **paused** (turn on "Resume the download queue on app start" to continue automatically).
+- **Pause / resume**: per download and for the whole queue (Pause all, Resume all, Cancel waiting). yt-dlp can't be suspended, so a paused running download starts over when resumed.
+- **Bigger searches**: search result counts go up to 1000, and a "Search deeper" button re-runs the search with the next size. Playlist links (YouTube, and Spotify with API keys) already list every track; the downloads list is built to handle 1000+ rows.

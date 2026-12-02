@@ -118,7 +118,7 @@ fun DownloadsScreen(onBack: () -> Unit) {
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             SearchSource.entries.forEach { s -> AppChoice(s.label, s == source, { settings.dlSource = s.ordinal }) }
                             Text("·", Modifier.padding(horizontal = 2.dp))
-                            listOf(10, 25, 50).forEach { n -> AppChoice("$n results", settings.dlCount == n, { settings.dlCount = n }) }
+                            listOf(10, 25, 50, 100, 250, 500, 1000).forEach { n -> AppChoice("$n results", settings.dlCount == n, { settings.dlCount = n }) }
                         }
                         if (source == SearchSource.YouTube) {
                             ToggleRow("Newest uploads first", settings.dlNewest, { settings.dlNewest = it }, "YouTube search only; pasted links ignore this.")
@@ -188,6 +188,19 @@ fun DownloadsScreen(onBack: () -> Unit) {
                             }
                         }
                     }
+                    if (!lookup.isPlaylist && !lookup.spotify && lookup.entries.size >= settings.dlCount && settings.dlCount < 1000) {
+                        item {
+                            AppButton(
+                                onClick = {
+                                    val bigger = listOf(25, 50, 100, 250, 500, 1000).firstOrNull { it > settings.dlCount } ?: 1000
+                                    settings.dlCount = bigger
+                                    mgr.lookUp(input, source, bigger, settings.dlNewest)
+                                },
+                                enabled = input.isNotBlank() && !mgr.lookingUp,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("Search deeper (more results)") }
+                        }
+                    }
                     item {
                         AppButton(
                             onClick = {
@@ -207,8 +220,17 @@ fun DownloadsScreen(onBack: () -> Unit) {
                             Text("Downloads", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                             AppButton(onClick = { mgr.clearFinished() }) { Text("Clear finished") }
                         }
+                        val anyActive = mgr.jobs.any { it.status == DlStatus.Queued || it.status == DlStatus.Running }
+                        val anyPaused = mgr.jobs.any { it.status == DlStatus.Paused }
+                        if (anyActive || anyPaused) {
+                            Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (anyActive) AppButton(onClick = { mgr.pauseAll() }) { Text("Pause all") }
+                                if (anyPaused) AppButton(onClick = { mgr.resumeAll() }, tonal = true) { Text("Resume all") }
+                                AppButton(onClick = { mgr.cancelWaiting() }) { Text("Cancel waiting") }
+                            }
+                        }
                     }
-                    items(mgr.jobs.toList().asReversed(), key = { it.id }) { job -> JobRow(job, onCancel = { mgr.cancel(job) }, onRetry = { mgr.retry(job) }) }
+                    items(mgr.jobs.toList().asReversed(), key = { it.id }) { job -> JobRow(job, onCancel = { mgr.cancel(job) }, onRetry = { mgr.retry(job) }, onPause = { mgr.pause(job) }, onResume = { mgr.resume(job) }) }
                 }
                 item {
                     val (dir, why) = remember(settings.dlDir) { Ytdl.targetDir(ctx, settings) }
@@ -223,13 +245,14 @@ fun DownloadsScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun JobRow(job: DlJob, onCancel: () -> Unit, onRetry: () -> Unit) {
+private fun JobRow(job: DlJob, onCancel: () -> Unit, onRetry: () -> Unit, onPause: () -> Unit, onResume: () -> Unit) {
     val luna = LocalLuna.current
     Column(Modifier.fillMaxWidth().raisedPanel().padding(10.dp)) {
         Text(job.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
         val state = when (job.status) {
             DlStatus.Queued -> "Waiting"
             DlStatus.Running -> "Downloading ${(job.progress * 100).toInt()}%" + if (job.detail.isNotEmpty()) " · ${job.detail}" else ""
+            DlStatus.Paused -> "Paused" + if (job.detail.isNotEmpty() && job.detail != "Paused") " · ${job.detail}" else ""
             DlStatus.Done -> "Done"
             DlStatus.Failed -> "Failed"
             DlStatus.Cancelled -> "Cancelled"
@@ -245,7 +268,9 @@ private fun JobRow(job: DlJob, onCancel: () -> Unit, onRetry: () -> Unit) {
             Text(job.detail, style = MaterialTheme.typography.bodySmall, maxLines = 10, overflow = TextOverflow.Ellipsis)
         }
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (job.status == DlStatus.Queued || job.status == DlStatus.Running) AppButton(onClick = onCancel) { Text("Cancel") }
+            if (job.status == DlStatus.Queued || job.status == DlStatus.Running) AppButton(onClick = onPause) { Text("Pause") }
+            if (job.status == DlStatus.Paused) AppButton(onClick = onResume, tonal = true) { Text("Resume") }
+            if (job.status == DlStatus.Queued || job.status == DlStatus.Running || job.status == DlStatus.Paused) AppButton(onClick = onCancel) { Text("Cancel") }
             if (job.status == DlStatus.Failed || job.status == DlStatus.Cancelled) AppButton(onClick = onRetry) { Text("Retry") }
         }
     }

@@ -23,6 +23,17 @@ class SpTrack(
     val coverUrl: String,
 )
 
+fun SpTrack.toJson(): JSONObject = JSONObject()
+    .put("id", id).put("title", title).put("artists", JSONArray(artists)).put("album", album).put("albumArtist", albumArtist)
+    .put("trackNo", trackNo).put("discNo", discNo).put("year", year).put("durationSec", durationSec).put("coverUrl", coverUrl)
+
+fun spTrackFromJson(j: JSONObject): SpTrack = SpTrack(
+    j.optString("id"), j.optString("title"),
+    j.optJSONArray("artists")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList(),
+    j.optString("album"), j.optString("albumArtist"), j.optInt("trackNo"), j.optInt("discNo"),
+    j.optString("year"), j.optInt("durationSec"), j.optString("coverUrl"),
+)
+
 /**
  * Reads Spotify links (track, album, playlist). With the user's own Client ID and Secret it uses the Spotify Web API;
  * otherwise (or when the API refuses) it reads the public embed page. Audio is never taken from Spotify: each track is

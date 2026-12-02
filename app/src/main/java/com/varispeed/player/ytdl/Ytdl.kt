@@ -297,10 +297,30 @@ object Ytdl {
                 AudioTags.write(audio, edit)
             }.onFailure { note = "Saved, but the tags could not be written (${it.message ?: it.javaClass.simpleName})." }
 
-            val (dir, why) = targetDir(ctx, settings)
+            val (root, why) = targetDir(ctx, settings)
             if (why != null) note = listOfNotNull(note, why).joinToString(" ")
+            var dir = root
+            var organized = false
+            if (settings.dlOrganize) {
+                // Artist/Album/Song, Artist/Song, or (no artist) straight into the folder. The album artist keeps compilations together.
+                val who = (sp?.albumArtist?.takeIf { it.isNotBlank() } ?: meta.artist).split(sep).firstOrNull().orEmpty()
+                val artistDir = clean(who)
+                if (artistDir.isNotBlank()) {
+                    dir = File(dir, artistDir)
+                    organized = true
+                    val albumDir = clean(meta.album)
+                    if (albumDir.isNotBlank()) dir = File(dir, albumDir)
+                }
+            }
             dir.mkdirs()
-            val base = clean(if (meta.artist.isNotBlank()) "${meta.artist} - ${meta.title}" else meta.title).ifBlank { "download-$jobId" }
+            val base = clean(
+                when {
+                    organized && meta.album.isNotBlank() && (meta.track ?: 0) > 0 -> "%02d %s".format(meta.track, meta.title)
+                    organized -> meta.title
+                    meta.artist.isNotBlank() -> "${meta.artist} - ${meta.title}"
+                    else -> meta.title
+                },
+            ).ifBlank { "download-$jobId" }
             var dest = File(dir, "$base.${audio.extension}")
             var n = 2
             while (dest.exists()) dest = File(dir, "$base ($n).${audio.extension}").also { n++ }
@@ -312,6 +332,8 @@ object Ytdl {
     }
 
     private val cancelledJobs = java.util.Collections.synchronizedSet(HashSet<Long>())
+
+    fun clearCancel(jobId: Long) { cancelledJobs.remove(jobId) }
 
     fun cancel(jobId: Long) {
         cancelledJobs.add(jobId)

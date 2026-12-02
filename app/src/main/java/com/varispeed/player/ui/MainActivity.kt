@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         takeSharedLink(intent)
         takeLaunch(intent)
+        application.app.downloads // restores the saved download queue (and resumes it if that is switched on)
         setContent {
             MusivaRTheme(application.app.themeStore) { Root(vm) }
         }

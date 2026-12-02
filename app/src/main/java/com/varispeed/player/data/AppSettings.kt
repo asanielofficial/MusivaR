@@ -112,6 +112,9 @@ class AppSettings(prefs: SharedPreferences) {
     /** Optional Spotify Web API keys (developer.spotify.com/dashboard); without them Spotify links are read from the public page. */
     var spotifyClientId by PrefString(prefs, "sp_client_id", "")
     var spotifyClientSecret by PrefString(prefs, "sp_client_secret", "")
+    /** Sort downloads into Artist/Album folders, and resume the saved queue on app start instead of leaving it paused. */
+    var dlOrganize by PrefBool(prefs, "dl_organize", true)
+    var dlAutoResume by PrefBool(prefs, "dl_auto_resume", false)
     var ytdlNightly by PrefBool(prefs, "ytdl_nightly", false)
 
     /** Minutes the sleep timer dialog starts with. */
