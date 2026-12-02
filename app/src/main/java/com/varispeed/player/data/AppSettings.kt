@@ -109,6 +109,9 @@ class AppSettings(prefs: SharedPreferences) {
     var dlDir by PrefString(prefs, "dl_dir", "")
     var dlCover by PrefBool(prefs, "dl_cover", true)
     var dlSquare by PrefBool(prefs, "dl_square", true)
+    /** Optional Spotify Web API keys (developer.spotify.com/dashboard); without them Spotify links are read from the public page. */
+    var spotifyClientId by PrefString(prefs, "sp_client_id", "")
+    var spotifyClientSecret by PrefString(prefs, "sp_client_secret", "")
     var ytdlNightly by PrefBool(prefs, "ytdl_nightly", false)
 
     /** Minutes the sleep timer dialog starts with. */

@@ -113,7 +113,7 @@ fun DownloadsScreen(onBack: () -> Unit) {
             LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
-                        AppTextField(input, { input = it }, "Link, playlist link or search words")
+                        AppTextField(input, { input = it }, "Link (YouTube, Spotify, …) or search words")
                         Text("Search on", style = MaterialTheme.typography.bodySmall)
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             SearchSource.entries.forEach { s -> AppChoice(s.label, s == source, { settings.dlSource = s.ordinal }) }
@@ -128,7 +128,7 @@ fun DownloadsScreen(onBack: () -> Unit) {
                             AppButton(onClick = { mgr.lookUp(input, source, settings.dlCount, settings.dlNewest) }, tonal = true, enabled = input.isNotBlank() && !mgr.lookingUp) { Text("Look up") }
                         }
                         Text(
-                            "Paste a link from any site yt-dlp supports (YouTube, SoundCloud, Bandcamp and many more); search words use the source above. " +
+                            "Paste a link from any site yt-dlp supports (YouTube, SoundCloud, Bandcamp and many more) or a Spotify track, album or playlist link; search words use the source above. " +
                                 "Only download what you have the right to. You can also share a link from another app to MusivaR.",
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -149,12 +149,14 @@ fun DownloadsScreen(onBack: () -> Unit) {
                             if (lookup.title.isNotBlank()) lookup.title else "Results",
                             style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
-                        if (lookup.isPlaylist) {
+                        if (lookup.isPlaylist && !lookup.spotify) {
                             ToggleRow(
                                 "Use the playlist title as album", asAlbum, { asAlbum = it },
                                 "Also numbers the tracks in playlist order. Leave off for mixed playlists.",
                             )
                         }
+                        lookup.note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        if (lookup.spotify) Text("Spotify tags and cover are used; each song is matched on YouTube Music when its turn comes.", style = MaterialTheme.typography.bodySmall)
                         AppTextField(narrow, { narrow = it }, "Filter these results")
                         Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("Any length", "Up to 10 min", "Over 10 min").forEachIndexed { i, t -> AppChoice(t, durFilter == i, { durFilter = i }) }

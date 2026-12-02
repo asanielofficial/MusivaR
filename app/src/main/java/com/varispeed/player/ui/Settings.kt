@@ -361,6 +361,17 @@ private fun DownloadsTab() {
             style = MaterialTheme.typography.bodySmall,
         )
     }
+    Section("Spotify links") {
+        AppTextField(s.spotifyClientId, { s.spotifyClientId = it.trim() }, "Spotify Client ID (optional)")
+        AppTextField(s.spotifyClientSecret, { s.spotifyClientSecret = it.trim() }, "Spotify Client secret (optional)")
+        Text(
+            "Paste a Spotify track, album or playlist link on the download screen. MusivaR reads the song list and tags from Spotify, " +
+                "then finds each song on YouTube Music with yt-dlp (Spotify's audio itself is never downloaded). " +
+                "With your own keys (free: developer.spotify.com/dashboard, create an app) it uses Spotify's API; without them it reads the public page, " +
+                "which is less reliable and may show only the first part of a long playlist. Spotify-made playlists may not be readable through the API.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
     Section("Folder") {
         AppTextField(s.dlDir, { s.dlDir = it }, "Folder (blank = Music/MusivaR)")
         val (dir, why) = Ytdl.targetDir(ctx, s)

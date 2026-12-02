@@ -19,12 +19,14 @@ class LookupEntry(
     val url: String, val title: String, val uploader: String, val durationSec: Int,
     /** View count, or -1 when the site doesn't say. */
     val views: Long = -1L,
+    /** Set for entries that came from a Spotify link; the audio is found on YouTube when downloading. */
+    val sp: SpTrack? = null,
 )
 
 /** Where a plain search phrase is sent. */
 enum class SearchSource(val label: String) { YouTube("YouTube"), YouTubeMusic("YT Music"), SoundCloud("SoundCloud") }
 
-class Lookup(val title: String, val isPlaylist: Boolean, val entries: List<LookupEntry>)
+class Lookup(val title: String, val isPlaylist: Boolean, val entries: List<LookupEntry>, val spotify: Boolean = false, val note: String? = null)
 
 /** What gets written into the file's tags. */
 class Meta(val title: String, val artist: String, val album: String, val track: Int?)
@@ -58,7 +60,7 @@ object Ytdl {
     }
 
     /** Runs [block]; if it fails and yt-dlp has not been updated yet this run, updates it once and tries again. */
-    private fun <T> withUpdateRetry(ctx: Context, cancelled: () -> Boolean = { false }, block: () -> T): T {
+    internal fun <T> withUpdateRetry(ctx: Context, cancelled: () -> Boolean = { false }, block: () -> T): T {
         ensureInit(ctx)
         if (!updatedThisRun) updateIfStale(ctx)
         return try {
@@ -69,6 +71,8 @@ object Ytdl {
             block()
         }
     }
+
+    internal fun <T> withRetry(ctx: Context, jobId: Long, block: () -> T): T = withUpdateRetry(ctx, { jobId in cancelledJobs }, block)
 
     /** The most useful lines of a yt-dlp failure: its "ERROR:" lines, else the last lines. */
     fun explain(e: Throwable): String {
@@ -202,6 +206,7 @@ object Ytdl {
         albumOverride: String?,
         trackOverride: Int?,
         onProgress: (Float, String) -> Unit,
+        sp: SpTrack? = null,
     ): Pair<File, String?> {
         val work = File(ctx.cacheDir, "ytdl/$jobId")
         work.deleteRecursively()
@@ -265,7 +270,13 @@ object Ytdl {
             val thumb = work.listFiles()?.firstOrNull { it.name.startsWith("audio.") && it.extension.lowercase() in setOf("jpg", "jpeg", "png", "webp") }
 
             val sep = settings.artistSeparators.firstOrNull() ?: ';'
-            val meta = metaFrom(info, fallbackTitle, albumOverride, trackOverride, sep)
+            val ytMeta = metaFrom(info, fallbackTitle, albumOverride, trackOverride, sep)
+            val meta = if (sp == null) ytMeta else Meta(
+                sp.title.ifBlank { ytMeta.title },
+                sp.artists.joinToString("$sep ").ifBlank { ytMeta.artist },
+                sp.album.ifBlank { ytMeta.album },
+                sp.trackNo.takeIf { it > 0 } ?: ytMeta.track,
+            )
             var note: String? = null
             runCatching {
                 val edit = TagEdit()
@@ -273,7 +284,16 @@ object Ytdl {
                 edit.artist = meta.artist
                 edit.album = meta.album
                 edit.track = meta.track?.toString()
-                if (thumb != null && settings.dlCover) edit.art = squareCover(thumb, settings.dlSquare)
+                if (sp != null) {
+                    if (sp.albumArtist.isNotBlank()) edit.albumArtist = sp.albumArtist
+                    if (sp.year.isNotBlank()) edit.year = sp.year
+                    if (sp.discNo > 0) edit.disc = sp.discNo.toString()
+                }
+                if (settings.dlCover) {
+                    // Spotify's own cover is the album's real art; the YouTube thumbnail is the fallback.
+                    val spArt = if (sp != null && sp.coverUrl.isNotBlank()) Spotify.fetchBytes(sp.coverUrl) else null
+                    edit.art = spArt ?: thumb?.let { squareCover(it, settings.dlSquare) }
+                }
                 AudioTags.write(audio, edit)
             }.onFailure { note = "Saved, but the tags could not be written (${it.message ?: it.javaClass.simpleName})." }
 

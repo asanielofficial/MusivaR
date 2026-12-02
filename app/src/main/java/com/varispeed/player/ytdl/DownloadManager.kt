@@ -22,7 +22,9 @@ import kotlinx.coroutines.withContext
 
 enum class DlStatus { Queued, Running, Done, Failed, Cancelled }
 
-class DlJob(val id: Long, val url: String, val title: String, val album: String?, val trackNo: Int?) {
+class DlJob(val id: Long, val url: String, val title: String, val album: String?, val trackNo: Int?, val sp: SpTrack? = null) {
+    /** The YouTube address a Spotify track was matched to. */
+    var resolved: String? = null
     var status by mutableStateOf(DlStatus.Queued)
     var progress by mutableFloatStateOf(0f)
     var detail by mutableStateOf("")
@@ -71,7 +73,12 @@ class DownloadManager(private val context: Context, private val settings: AppSet
         lookup = null
         Ytdl.nightly = settings.ytdlNightly
         scope.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { Ytdl.lookup(context, input, source, count, newestFirst) } }
+            val r = withContext(Dispatchers.IO) {
+                runCatching {
+                    if (Spotify.isSpotify(input)) Spotify.lookup(settings, input)
+                    else Ytdl.lookup(context, input, source, count, newestFirst)
+                }
+            }
             lookingUp = false
             r.onSuccess {
                 if (it.entries.isEmpty()) lookupError = "Nothing found." else lookup = it
@@ -87,7 +94,7 @@ class DownloadManager(private val context: Context, private val settings: AppSet
     /** Queues the chosen entries. With [playlistAsAlbum], the playlist title becomes the album and the order the track number. */
     fun enqueue(entries: List<LookupEntry>, playlistAsAlbum: String?) {
         entries.forEachIndexed { i, e ->
-            jobs.add(DlJob(nextId++, e.url, e.title, playlistAsAlbum, if (playlistAsAlbum != null) i + 1 else null))
+            jobs.add(DlJob(nextId++, e.url, e.title, playlistAsAlbum, if (playlistAsAlbum != null) i + 1 else null, e.sp))
         }
         lookup = null
         ensureWorker()
@@ -138,9 +145,22 @@ class DownloadManager(private val context: Context, private val settings: AppSet
                 job.detail = "Starting…"
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
-                        Ytdl.download(context, settings, job.url, job.title, job.id, job.album, job.trackNo) { p, d ->
-                            main.post { job.progress = p.coerceIn(0f, 1f); if (d.isNotEmpty()) job.detail = d }
-                        }
+                        var matchNote: String? = null
+                        val sp = job.sp
+                        val url = job.resolved ?: if (sp != null) {
+                            main.post { job.detail = "Finding it on YouTube…" }
+                            val (u, n) = SpotifyMatch.find(context, sp, job.id)
+                            job.resolved = u
+                            matchNote = n
+                            u
+                        } else job.url
+                        if (job.status == DlStatus.Cancelled) error("Cancelled")
+                        val (file, note) = Ytdl.download(
+                            context, settings, url, job.title, job.id, job.album, job.trackNo,
+                            { p, d -> main.post { job.progress = p.coerceIn(0f, 1f); if (d.isNotEmpty()) job.detail = d } },
+                            sp,
+                        )
+                        file to listOfNotNull(matchNote, note).joinToString(" ").ifBlank { null }
                     }
                 }
                 if (job.status == DlStatus.Cancelled) {

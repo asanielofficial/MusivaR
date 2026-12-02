@@ -183,3 +183,18 @@ Long-press the home screen > Widgets > MusivaR. All of them follow the app theme
 - **MusivaR Varispeed** (4x2): speed and pitch in semitones with -1, -0.1, reset, +0.1 and +1 buttons. It changes the live speed like the in-app control and saves it per song if that setting is on.
 - **MusivaR Quick start** (4x1): Shuffle all, Daily mix, Favorites (these open the app and start playing) and Resume/Pause.
 The progress lines tick once a second only while music is playing and the screen is on, so they don't use battery otherwise. Widgets already on your home screen (the old bar) keep working.
+
+## Update 20: Spotify links (spotDL-style, on top of yt-dlp)
+
+MusivaR cannot run [spotDL](https://github.com/spotDL/spotify-downloader) itself (it is a Python program), so this is a native
+re-implementation of the same idea. Paste a Spotify **track, album or playlist** link (or share it into the app) on the download screen.
+
+1. **Song list and tags** come from Spotify. With your own Client ID and Secret (Settings → Downloads → Spotify links; free at
+   developer.spotify.com/dashboard) the Web API is used. Without keys, the public embed page is read instead; that is less reliable
+   and may show only the first part of a long playlist. If the API refuses, the public page is the fallback.
+2. **Audio** is never taken from Spotify. When a song's turn comes, it is searched on YouTube Music (then YouTube) with yt-dlp and the
+   best candidate is picked by title, artist and length (live/remix/cover/etc. uploads are penalised). A doubtful match is flagged in the job.
+3. **Tagging**: title, artists, album, album artist, track and disc number, year and the Spotify cover art are written to the file
+   (the YouTube thumbnail is used if the cover can't be fetched). Genre isn't tagged. Playlist tracks read from the public page lack album data.
+
+Not supported: artist pages, Spotify-made playlists via the API, and the Spotify lyrics/sync features of spotDL.
