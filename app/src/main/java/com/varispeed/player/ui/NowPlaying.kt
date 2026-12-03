@@ -552,6 +552,13 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
             )
         }
     }
+    var jumpTo by remember { mutableStateOf(-1) }
+    LaunchedEffect(jumpTo, filter) {
+        if (jumpTo >= 0 && filter.isBlank()) {
+            listState.scrollToItem(jumpTo.coerceIn(0, (items.size - 1).coerceAtLeast(0)))
+            jumpTo = -1
+        }
+    }
     var headerMenu by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
     var showQueues by remember { mutableStateOf(false) }
@@ -662,7 +669,8 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
                         .onSizeChanged { rowH = it.height.coerceAtLeast(1).toFloat() }
                         .graphicsLayer { translationY = if (dragging) dragDy else animShift; alpha = if (dragging) 0.8f else 1f }
                         .zIndex(if (dragging) 1f else 0f)
-                        .clickable { player.seekTo(idx, 0L) },
+                        // While searching, a tap shows the song in the full queue (without playing it); otherwise it plays.
+                        .clickable { if (filter.isNotBlank()) { jumpTo = pos; filter = "" } else player.seekTo(idx, 0L) },
                 )
             }
         }

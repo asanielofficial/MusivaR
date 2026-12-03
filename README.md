@@ -249,4 +249,4 @@ Dragging a song to a new place in the queue slid it back. The drop position was 
 
 ## Update 29
 
-The queue has a search box (title, artist, album). Rows keep their real position numbers while filtered, tapping one jumps to it, and reordering is switched off while a search is active.
+The queue has a search box (title, artist, album). Rows keep their real position numbers while filtered, tapping a match clears the search and scrolls to that song in the full queue without playing it, and reordering is switched off while a search is active.
