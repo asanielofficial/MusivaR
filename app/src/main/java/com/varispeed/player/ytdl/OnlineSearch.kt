@@ -49,6 +49,33 @@ class OnlineSearch(private val ctx: Context) {
     var detail by mutableStateOf<OnlineDetail?>(null)
     private var searchJob: Job? = null
 
+    /** Latest searches, newest first, kept across restarts. */
+    var recents by mutableStateOf(
+        app.prefs.getString("online_recent", "").orEmpty().split('\n').filter { it.isNotBlank() },
+    )
+        private set
+
+    private fun remember(q: String) {
+        recents = (listOf(q) + recents.filter { !it.equals(q, true) }).take(12)
+        app.prefs.edit().putString("online_recent", recents.joinToString("\n")).apply()
+    }
+
+    fun clearRecents() {
+        recents = emptyList()
+        app.prefs.edit().remove("online_recent").apply()
+    }
+
+    fun searchFor(q: String) { query = q; search() }
+
+    /** Saved songs: play them in order or shuffled, or download the ones that are still streaming only. */
+    fun playSavedShuffled(list: List<OnlineTrack>) {
+        if (list.isEmpty()) return
+        app.player.shuffleModeEnabled = true
+        play(list, list.indices.random())
+    }
+
+    fun downloadMissing(list: List<OnlineTrack>) = downloadTracks(list.filter { it.localPath == null })
+
     private fun toast(s: String) = Toast.makeText(ctx, s, Toast.LENGTH_SHORT).show()
 
     fun search(more: Boolean = false) {
@@ -59,6 +86,7 @@ class OnlineSearch(private val ctx: Context) {
         detail = null
         error = null
         loading = true
+        if (!more) remember(q)
         searchJob?.cancel()
         val sec = section
         val lim = limit

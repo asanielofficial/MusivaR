@@ -238,3 +238,7 @@ Limits: streamed songs are not in the Songs tab or in playlists (they live under
 - **Play next / Add to queue** for songs in the Search tab (⋮ on a song, saved or not).
 - **Download on Wi-Fi only** (Settings → Downloads): waiting downloads are held, shown as "Waiting for Wi-Fi", until the connection is unmetered.
 - **Search** can be chosen as the start tab.
+
+## Update 27
+
+Search tab: recent searches (tap to repeat, clearable) on the empty page, and the **Saved** list has a filter box plus Play all, Shuffle, and "Download not downloaded" (queues every saved song that is still streaming-only).

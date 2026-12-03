@@ -148,18 +148,30 @@ fun OnlineSearchTab(search: OnlineSearch) {
         }
 
         if (search.showSaved) {
+            var filter by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+            val shown = lib.tracks.filter {
+                filter.isBlank() || listOf(it.title, it.artist, it.album).joinToString(" ").contains(filter.trim(), ignoreCase = true)
+            }
+            if (lib.tracks.isNotEmpty()) {
+                AppTextField(filter, { filter = it }, "Filter saved songs")
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppButton(onClick = { search.playSaved(shown, 0) }, enabled = shown.isNotEmpty()) { Text("Play all") }
+                    AppButton(onClick = { search.playSavedShuffled(shown) }, enabled = shown.isNotEmpty()) { Text("Shuffle") }
+                    AppButton(onClick = { search.downloadMissing(shown) }, enabled = shown.any { it.localPath == null }) { Text("Download not downloaded") }
+                }
+            }
             if (lib.tracks.isEmpty()) {
                 Text("Nothing saved yet. Use + on a song, album or playlist to add it here. Downloaded songs also appear here, and play from the file.", Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
             } else LazyColumn(Modifier.fillMaxSize()) {
-                items(lib.tracks.size) { i ->
-                    val t: OnlineTrack = lib.tracks[i]
+                items(shown.size) { i ->
+                    val t: OnlineTrack = shown[i]
                     EntryRow(
                         t.title,
                         listOf(t.artist, t.album, if (t.localPath != null) "Downloaded" else "Streams", fmt(t.durationSec)).filter { it.isNotBlank() }.joinToString(" · "),
                         null,
                     ) {
                         RowButtons(
-                            onPlay = { search.playSaved(lib.tracks.toList(), i) }, saved = true, onAdd = null,
+                            onPlay = { search.playSaved(shown, i) }, saved = true, onAdd = null,
                             onDownload = { search.downloadSaved(t) }, downloaded = t.localPath != null,
                             onNext = { search.queueSaved(t, true) }, onQueue = { search.queueSaved(t, false) },
                         )
@@ -173,7 +185,16 @@ fun OnlineSearchTab(search: OnlineSearch) {
         when {
             search.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { AppSpinner() }
             search.error != null -> Text(search.error ?: "", Modifier.padding(12.dp))
-            search.results.isEmpty() -> Text("Search for songs, albums or playlists on YouTube Music.", Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+            search.results.isEmpty() -> Column(Modifier.padding(12.dp)) {
+                Text("Search for songs, albums or playlists on YouTube Music.", style = MaterialTheme.typography.bodyMedium)
+                if (search.recents.isNotEmpty()) {
+                    Text("Recent searches", Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall)
+                    search.recents.forEach { r ->
+                        Text(r, Modifier.fillMaxWidth().clickable { search.searchFor(r) }.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyLarge)
+                    }
+                    AppButton(onClick = { search.clearRecents() }, modifier = Modifier.padding(top = 4.dp)) { Text("Clear recent searches") }
+                }
+            }
             else -> LazyColumn(Modifier.fillMaxSize()) {
                 items(search.results.size) { i ->
                     val e = search.results[i]
