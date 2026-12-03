@@ -115,6 +115,8 @@ class AppSettings(prefs: SharedPreferences) {
     /** Sort downloads into Artist/Album folders, and resume the saved queue on app start instead of leaving it paused. */
     /** Download lyrics from LRCLIB automatically when the lyrics view opens on a song without any. */
     var lyricsAuto by PrefBool(prefs, "lyrics_auto", false)
+    /** Hold downloads until the phone is on an unmetered (Wi-Fi) connection. */
+    var dlWifiOnly by PrefBool(prefs, "dl_wifi_only", false)
     var dlOrganize by PrefBool(prefs, "dl_organize", true)
     var dlAutoResume by PrefBool(prefs, "dl_auto_resume", false)
     var ytdlNightly by PrefBool(prefs, "ytdl_nightly", false)

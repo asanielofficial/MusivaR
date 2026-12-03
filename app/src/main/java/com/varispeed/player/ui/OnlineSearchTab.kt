@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,7 +47,18 @@ private fun fmt(sec: Int) = if (sec <= 0) "" else "%d:%02d".format(sec / 60, sec
 @Composable
 private fun RowButtons(
     onPlay: () -> Unit, saved: Boolean, onAdd: (() -> Unit)?, onDownload: () -> Unit, downloaded: Boolean = false,
+    onNext: (() -> Unit)? = null, onQueue: (() -> Unit)? = null,
 ) {
+    if (onNext != null && onQueue != null) {
+        var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        Box {
+            IconButton(onClick = { open = true }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.MoreVert, "More") }
+            androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                androidx.compose.material3.DropdownMenuItem(text = { Text("Play next") }, onClick = { open = false; onNext() })
+                androidx.compose.material3.DropdownMenuItem(text = { Text("Add to queue") }, onClick = { open = false; onQueue() })
+            }
+        }
+    }
     IconButton(onClick = onPlay, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.PlayArrow, "Play") }
     if (onAdd != null) IconButton(onClick = onAdd, enabled = !saved, modifier = Modifier.size(40.dp)) {
         Icon(if (saved) Icons.Filled.Check else Icons.Filled.Add, if (saved) "In library" else "Add to library")
@@ -109,6 +121,7 @@ fun OnlineSearchTab(search: OnlineSearch) {
                             RowButtons(
                                 onPlay = { search.playEntry(detail.entries, i) }, saved = t != null, onAdd = { search.addEntry(e) },
                                 onDownload = { search.downloadEntry(e) }, downloaded = t?.localPath != null,
+                                onNext = { search.queueEntry(e, true) }, onQueue = { search.queueEntry(e, false) },
                             )
                         }
                     }
@@ -147,6 +160,7 @@ fun OnlineSearchTab(search: OnlineSearch) {
                         RowButtons(
                             onPlay = { search.playSaved(lib.tracks.toList(), i) }, saved = true, onAdd = null,
                             onDownload = { search.downloadSaved(t) }, downloaded = t.localPath != null,
+                            onNext = { search.queueSaved(t, true) }, onQueue = { search.queueSaved(t, false) },
                         )
                         IconButton(onClick = { lib.remove(t.id) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Close, "Remove") }
                     }
@@ -177,6 +191,7 @@ fun OnlineSearchTab(search: OnlineSearch) {
                                 onPlay = { search.playEntry(search.results.filter { !isCollection(it.url) }, search.results.filter { !isCollection(it.url) }.indexOf(e)) },
                                 saved = t != null, onAdd = { search.addEntry(e) }, onDownload = { search.downloadEntry(e) },
                                 downloaded = t?.localPath != null,
+                                onNext = { search.queueEntry(e, true) }, onQueue = { search.queueEntry(e, false) },
                             )
                         }
                     }

@@ -250,7 +250,7 @@ private fun JobRow(job: DlJob, onCancel: () -> Unit, onRetry: () -> Unit, onPaus
     Column(Modifier.fillMaxWidth().raisedPanel().padding(10.dp)) {
         Text(job.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
         val state = when (job.status) {
-            DlStatus.Queued -> "Waiting"
+            DlStatus.Queued -> if (job.detail == "Waiting for Wi-Fi") job.detail else "Waiting"
             DlStatus.Running -> "Downloading ${(job.progress * 100).toInt()}%" + if (job.detail.isNotEmpty()) " · ${job.detail}" else ""
             DlStatus.Paused -> "Paused" + if (job.detail.isNotEmpty() && job.detail != "Paused") " · ${job.detail}" else ""
             DlStatus.Done -> "Done"

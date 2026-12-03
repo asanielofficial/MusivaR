@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import com.varispeed.player.app
 import com.varispeed.player.data.Song
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +26,7 @@ class QueueStore(
     private val scope: CoroutineScope,
 ) : Player.Listener {
 
+    private val app = context.app
     private val file = File(context.filesDir, "queue.txt")
     private var saveJob: Job? = null
 
@@ -68,7 +70,14 @@ class QueueStore(
         saveJob?.cancel()
         saveJob = scope.launch {
             delay(1500)
-            val paths = List(player.mediaItemCount) { player.getMediaItemAt(it).mediaId }
+            val paths = List(player.mediaItemCount) {
+                val mi = player.getMediaItemAt(it)
+                val md = mi.mediaMetadata
+                fun f(s: CharSequence?) = (s?.toString() ?: "").replace('\t', ' ').replace('\n', ' ')
+                // Streamed songs aren't in the library, so their details are saved with them.
+                if (mi.mediaId.startsWith("ytm:")) "${mi.mediaId}\t${f(md.title)}\t${f(md.artist)}\t${f(md.albumTitle)}"
+                else mi.mediaId
+            }
             withContext(Dispatchers.IO) { file.writeText(paths.joinToString("\n")) }
         }
     }
@@ -85,12 +94,18 @@ class QueueStore(
             var startIndex = 0
             var currentFound = false
             paths.forEachIndexed { i, p ->
-                val s = byPath[p] ?: return@forEachIndexed
+                val item: MediaItem = if (p.startsWith("ytm:")) {
+                    val f = p.split('\t')
+                    val id = f[0].removePrefix("ytm:")
+                    (app.onlineLibrary.find(id)?.takeIf { it.localPath == null } ?: com.varispeed.player.ytdl.OnlineTrack(
+                        id, f.getOrElse(1) { "" }, f.getOrElse(2) { "" }, f.getOrElse(3) { "" },
+                    )).toMediaItem()
+                } else (byPath[p] ?: return@forEachIndexed).toMediaItem()
                 if (i == savedIndex) {
                     startIndex = items.size
                     currentFound = true
                 }
-                items.add(s.toMediaItem())
+                items.add(item)
             }
             if (items.isEmpty()) return@launch
 

@@ -135,6 +135,21 @@ class OnlineSearch(private val ctx: Context) {
         }
     }
 
+    private fun queue(t: OnlineTrack, next: Boolean) {
+        val p = app.player
+        val item = (app.onlineLibrary.find(t.id)?.takeIf { it.localPath != null } ?: t).toMediaItem()
+        if (p.mediaItemCount == 0) {
+            p.setMediaItem(item); p.prepare(); p.play()
+        } else {
+            p.addMediaItem(if (next) p.currentMediaItemIndex + 1 else p.mediaItemCount, item)
+            toast(if (next) "Plays next" else "Added to queue")
+        }
+    }
+
+    fun queueEntry(e: LookupEntry, next: Boolean) { trackOf(e)?.let { queue(it, next) } }
+
+    fun queueSaved(t: OnlineTrack, next: Boolean) = queue(t, next)
+
     fun playSaved(list: List<OnlineTrack>, index: Int) = play(list, index)
 
     fun addEntry(e: LookupEntry) {

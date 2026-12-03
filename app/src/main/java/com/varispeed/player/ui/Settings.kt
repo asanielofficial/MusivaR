@@ -133,12 +133,12 @@ private fun AppearanceTab(store: ThemeStore) {
         }
         ToggleRow("Show play counts and saved speed", settings.showPlayCounts, { settings.showPlayCounts = it })
         Text("Opens on tab", style = MaterialTheme.typography.bodyMedium)
-        ChipRow(listOf(0, 1, 2, 3, 4, 5), settings.startTab, { START_TABS[it] }) { settings.startTab = it }
+        ChipRow(listOf(0, 1, 2, 3, 4, 5, 6), settings.startTab, { START_TABS[it] }) { settings.startTab = it }
     }
 }
 
 
-private val START_TABS = listOf("Songs", "Albums", "Artists", "Genres", "Folders", "Playlists")
+private val START_TABS = listOf("Songs", "Albums", "Artists", "Genres", "Folders", "Playlists", "Search")
 
 @Composable
 private fun PlaybackTab() {
@@ -388,6 +388,10 @@ private fun DownloadsTab() {
         ToggleRow(
             "Organize into Artist / Album folders", s.dlOrganize, { s.dlOrganize = it },
             "Artist/Album/Song. Without an album it is Artist/Song; without an artist the song goes straight into the folder above.",
+        )
+        ToggleRow(
+            "Download on Wi-Fi only", s.dlWifiOnly, { s.dlWifiOnly = it },
+            "Waiting downloads are held until you're on an unmetered connection. Streaming from the Search tab isn't affected.",
         )
         ToggleRow(
             "Resume the download queue on app start", s.dlAutoResume, { s.dlAutoResume = it },

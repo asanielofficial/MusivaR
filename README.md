@@ -231,3 +231,10 @@ A new **Search** tab searches YouTube Music with yt-dlp. Filters: Songs, Albums,
 - **Download** queues the song in the normal download queue (so pause/resume, the Artist/Album folders and tagging all apply). Title, artist, album, track number (for albums) and the square cover are kept in the file's tags. When it finishes, the Saved entry plays from the file instead of streaming, and favorites and play history, which are keyed by title and artist, carry over to the downloaded file.
 
 Limits: streamed songs are not in the Songs tab or in playlists (they live under Search → Saved), the saved queue is not restored for streamed songs after a restart, and YouTube sometimes refuses a stream (the app retries with other clients). Streaming needs a connection.
+
+## Update 26
+
+- **Streamed songs survive a restart**: the saved queue now keeps YouTube Music songs (with their title, artist and album) and restores them paused like any other.
+- **Play next / Add to queue** for songs in the Search tab (⋮ on a song, saved or not).
+- **Download on Wi-Fi only** (Settings → Downloads): waiting downloads are held, shown as "Waiting for Wi-Fi", until the connection is unmetered.
+- **Search** can be chosen as the start tab.

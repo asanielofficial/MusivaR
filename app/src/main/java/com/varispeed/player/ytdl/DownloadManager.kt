@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.varispeed.player.app
@@ -243,6 +244,12 @@ class DownloadManager(private val context: Context, private val settings: AppSet
         }
     }
 
+    private fun unmetered(): Boolean = runCatching {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+        caps != null && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    }.getOrDefault(true)
+
     private fun ensureWorker() {
         if (worker?.isActive == true) return
         runCatching { ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java)) }
@@ -250,6 +257,12 @@ class DownloadManager(private val context: Context, private val settings: AppSet
         worker = scope.launch {
             while (true) {
                 val job = jobs.firstOrNull { it.status == DlStatus.Queued } ?: break
+                if (settings.dlWifiOnly && !unmetered()) {
+                    job.detail = "Waiting for Wi-Fi"
+                    delay(4000)
+                    continue
+                }
+                if (job.detail == "Waiting for Wi-Fi") job.detail = ""
                 job.status = DlStatus.Running
                 job.detail = "Starting…"
                 val result = withContext(Dispatchers.IO) {
