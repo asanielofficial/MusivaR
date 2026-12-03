@@ -242,3 +242,7 @@ Limits: streamed songs are not in the Songs tab or in playlists (they live under
 ## Update 27
 
 Search tab: recent searches (tap to repeat, clearable) on the empty page, and the **Saved** list has a filter box plus Play all, Shuffle, and "Download not downloaded" (queues every saved song that is still streaming-only).
+
+## Update 28: queue reorder fix
+
+Dragging a song to a new place in the queue slid it back. The drop position was read from a value captured before the drag began, so the move was ignored; it is now read from the live drag state when you let go.

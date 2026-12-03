@@ -602,7 +602,9 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
                                         },
                                         onDrag = { change, amount -> change.consume(); dragDy += amount.y },
                                         onDragEnd = {
-                                            val to = dragTo
+                                            // Read the drag state now: the pointer-input block outlives recompositions, so a value computed
+                                            // during composition would be the one from before the drag started (-1) and nothing would move.
+                                            val to = (dragFrom + Math.round(dragDy / rowH)).coerceIn(0, (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
                                             dragFrom = -1; dragDy = 0f
                                             moveRow(pos, to)
                                         },
