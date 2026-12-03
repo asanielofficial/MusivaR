@@ -539,6 +539,19 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
             if (speed != 0f) dragDy += listState.scrollBy(speed)
         }
     }
+    // Searching the queue: rows keep their real position numbers; reordering is switched off while a search is active.
+    var filter by remember { mutableStateOf("") }
+    val visible: List<Pair<Int, Int>> = remember(order, items, filter) {
+        val tokens = com.varispeed.player.data.normalizeForSearch(filter).split(' ').filter { it.isNotEmpty() }
+        order.mapIndexed { pos, idx -> pos to idx }.filter { (_, idx) ->
+            tokens.isEmpty() || com.varispeed.player.data.matchesAll(
+                com.varispeed.player.data.normalizeForSearch(
+                    items[idx].mediaMetadata.let { "${it.title} ${it.artist} ${it.albumTitle}" },
+                ),
+                tokens,
+            )
+        }
+    }
     var headerMenu by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
     var showQueues by remember { mutableStateOf(false) }
@@ -573,8 +586,16 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
                 }
             }
         }
+        SearchField(
+            filter, { filter = it }, "Search this queue",
+            Modifier.fillMaxWidth().padding(horizontal = if (luna.enabled) 6.dp else 8.dp, vertical = 4.dp),
+        )
+        val filtering = filter.isNotBlank()
+        if (filtering && visible.isEmpty()) NoMatches()
         LazyColumn(state = listState, modifier = Modifier.weight(1f).padding(if (luna.enabled) 6.dp else 0.dp).sunkenPanel()) {
-            itemsIndexed(order, key = { _, idx -> items[idx].mediaId + "#" + idx }) { pos, idx ->
+            itemsIndexed(visible, key = { _, v -> items[v.second].mediaId + "#" + v.second }) { _, v ->
+                val pos = v.first
+                val idx = v.second
                 val mi = items[idx]
                 var menu by remember { mutableStateOf(false) }
                 // Other rows slide aside while one is dragged: those between the old and new place shift by one row.
@@ -598,15 +619,16 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = {
                                             haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                                            dragFrom = pos; dragDy = 0f
+                                            if (filter.isBlank()) { dragFrom = pos; dragDy = 0f }
                                         },
                                         onDrag = { change, amount -> change.consume(); dragDy += amount.y },
                                         onDragEnd = {
+                                            val wasDragging = dragFrom >= 0
                                             // Read the drag state now: the pointer-input block outlives recompositions, so a value computed
                                             // during composition would be the one from before the drag started (-1) and nothing would move.
                                             val to = (dragFrom + Math.round(dragDy / rowH)).coerceIn(0, (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
                                             dragFrom = -1; dragDy = 0f
-                                            moveRow(pos, to)
+                                            if (wasDragging) moveRow(pos, to)
                                         },
                                         onDragCancel = { dragFrom = -1; dragDy = 0f },
                                     )

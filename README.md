@@ -246,3 +246,7 @@ Search tab: recent searches (tap to repeat, clearable) on the empty page, and th
 ## Update 28: queue reorder fix
 
 Dragging a song to a new place in the queue slid it back. The drop position was read from a value captured before the drag began, so the move was ignored; it is now read from the live drag state when you let go.
+
+## Update 29
+
+The queue has a search box (title, artist, album). Rows keep their real position numbers while filtered, tapping one jumps to it, and reordering is switched off while a search is active.
