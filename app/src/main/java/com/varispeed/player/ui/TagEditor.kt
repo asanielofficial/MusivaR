@@ -185,7 +185,11 @@ private fun EditorBody(
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(song.path.substringAfterLast('/'), style = MaterialTheme.typography.bodySmall)
             if (onMatch != null) {
-                AppButton(onClick = { onMatch(albumSongs.ifEmpty { listOf(song) }) }, tonal = true) { Text("Match album online…") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppButton(onClick = { onMatch(listOf(song)) }, tonal = true) { Text("Match this song online…") }
+                    if (albumSongs.size > 1) AppButton(onClick = { onMatch(albumSongs) }, tonal = true) { Text("Match album…") }
+                }
+                Text("Online matching can fill every tag or just the cover.", style = MaterialTheme.typography.bodySmall)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(96.dp).clip(RoundedCornerShape(6.dp))) {

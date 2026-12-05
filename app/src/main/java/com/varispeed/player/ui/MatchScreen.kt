@@ -116,6 +116,10 @@ private fun MatchAlbum(group: List<Song>, onApply: (List<Pair<Song, TagEdit>>) -
         )
     }
     val settings = LocalContext.current.app.settings
+    // A single song can be looked up by its own title (finds every release it appears on), which also works when it has no album tag.
+    val single = group.size == 1
+    var bySong by remember { mutableStateOf(single && albumQ.isBlank()) }
+    var songQ by remember { mutableStateOf(group.first().title) }
     var source by remember { mutableStateOf(if (settings.matchSource == 1 && settings.discogsToken.isNotBlank()) 1 else 0) }
     val token = settings.discogsToken.trim()
     var searchTick by remember { mutableStateOf(1) }
@@ -132,11 +136,12 @@ private fun MatchAlbum(group: List<Song>, onApply: (List<Pair<Song, TagEdit>>) -
     val songOn = remember { mutableStateListOf<Boolean>() }
 
     LaunchedEffect(searchTick, source) {
-        if (albumQ.isBlank()) return@LaunchedEffect
+        if ((if (bySong) songQ else albumQ).isBlank()) return@LaunchedEffect
         if (source == 1 && token.isEmpty()) { hits = emptyList(); error = null; return@LaunchedEffect }
         searching = true; error = null
         try {
-            hits = if (source == 1) Discogs.search(albumQ, artistQ.ifBlank { null }, token)
+            hits = if (source == 1) Discogs.search(if (bySong) songQ else albumQ, artistQ.ifBlank { null }, token, bySong)
+            else if (bySong) MusicBrainz.searchSong(songQ, artistQ.ifBlank { null })
             else MusicBrainz.search(albumQ, artistQ.ifBlank { null })
         } catch (e: MusicBrainz.NetworkException) {
             error = e.message; hits = emptyList()
@@ -176,11 +181,16 @@ private fun MatchAlbum(group: List<Song>, onApply: (List<Pair<Song, TagEdit>>) -
             if (source == 1 && token.isEmpty()) {
                 Text("Discogs needs your personal token: create one at discogs.com/settings/developers and paste it in Settings > Library.", color = MaterialTheme.colorScheme.error)
             }
-            AppTextField(albumQ, { albumQ = it }, "Album")
+            if (single) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Search by", style = MaterialTheme.typography.bodySmall)
+                AppChoice("Song title", bySong, { bySong = true })
+                AppChoice("Album", !bySong, { bySong = false })
+            }
+            if (bySong) AppTextField(songQ, { songQ = it }, "Song title") else AppTextField(albumQ, { albumQ = it }, "Album")
             AppTextField(artistQ, { artistQ = it }, "Artist (optional)")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                AppButton({ searchTick++ }, enabled = albumQ.isNotBlank() && !searching) { Text("Search") }
-                AppButton(onSkip, tonal = true) { Text("Skip album") }
+                AppButton({ searchTick++ }, enabled = (if (bySong) songQ else albumQ).isNotBlank() && !searching) { Text("Search") }
+                AppButton(onSkip, tonal = true) { Text(if (single) "Skip" else "Skip album") }
                 if (searching || loadingRelease) AppSpinner()
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -204,9 +214,14 @@ private fun MatchAlbum(group: List<Song>, onApply: (List<Pair<Song, TagEdit>>) -
     // Review
     BackHandler { info = null; matches = emptyList() }
     fun edits(): List<Pair<Song, TagEdit>> = matches.mapIndexedNotNull { i, m ->
-        val t = m.track ?: return@mapIndexedNotNull null
         if (!songOn.getOrElse(i) { false }) return@mapIndexedNotNull null
         val s = m.song
+        val t = m.track
+        if (t == null) {
+            // No track paired: the cover can still be written.
+            if (!(fieldOn[8] && cover != null)) return@mapIndexedNotNull null
+            return@mapIndexedNotNull s to TagEdit().apply { art = cover }
+        }
         val e = TagEdit()
         if (fieldOn[0] && t.title.isNotBlank() && t.title != s.title) e.title = t.title
         val ta = t.artist.ifBlank { r.albumArtist }
@@ -262,13 +277,25 @@ private fun MatchAlbum(group: List<Song>, onApply: (List<Pair<Song, TagEdit>>) -
                 style = MaterialTheme.typography.bodySmall,
             )
             Text("Matched $matched of ${group.size} songs (release has ${r.tracks.size} tracks)", style = MaterialTheme.typography.bodySmall)
-            val lowQuality = matched < group.size / 2.0 || kotlin.math.abs(r.tracks.size - group.size) > maxOf(2, group.size / 4)
+            // One song or a few from an album are expected not to match the release's track count.
+            val lowQuality = matched < maxOf(1.0, group.size / 2.0) || (group.size > 3 && kotlin.math.abs(r.tracks.size - group.size) > maxOf(2, group.size / 4))
             if (lowQuality) {
                 Text(
                     "This release may be the wrong one: " + (if (r.tracks.size != group.size) "it has ${r.tracks.size} tracks and you have ${group.size} songs" else "few songs matched") +
                         ". Go back to pick another, or check each song before writing.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
                 )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                AppButton(
+                    onClick = {
+                        for (k in fieldOn.indices) fieldOn[k] = k == 8
+                        for (k in songOn.indices) songOn[k] = true
+                    },
+                    enabled = cover != null, tonal = true,
+                ) { Text("Cover only") }
+                AppButton(onClick = { for (k in fieldOn.indices) fieldOn[k] = true }) { Text("All fields") }
+                if (cover == null) Text("No cover for this release", style = MaterialTheme.typography.bodySmall)
             }
             FIELDS.chunked(3).forEachIndexed { row, names ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -291,7 +318,7 @@ private fun MatchAlbum(group: List<Song>, onApply: (List<Pair<Song, TagEdit>>) -
                     Column(Modifier.weight(1f)) {
                         Text(m.song.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                         if (t == null) {
-                            Text("No match in this release · tap to choose a track", style = MaterialTheme.typography.bodySmall)
+                            Text("No match in this release · tap to choose a track" + if (cover != null) " (or switch on to write only the cover)" else "", style = MaterialTheme.typography.bodySmall)
                         } else {
                             val ta = t.artist.ifBlank { r.albumArtist }
                             val lines = buildList {

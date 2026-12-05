@@ -35,7 +35,7 @@ internal object WidgetActions {
                 } catch (_: Exception) {
                 }
             }
-            ACT_SHUFFLE -> player.shuffleModeEnabled = !player.shuffleModeEnabled
+            ACT_SHUFFLE -> com.varispeed.player.playback.QueueOps.toggleShuffle(player)
             ACT_REPEAT -> player.repeatMode = when (player.repeatMode) {
                 Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
                 Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE

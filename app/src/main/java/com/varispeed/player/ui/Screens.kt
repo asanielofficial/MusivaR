@@ -225,10 +225,11 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
         SongActions(
             playNext = { s ->
                 if (player.mediaItemCount == 0) playList(listOf(s), 0)
-                else player.addMediaItem(player.currentMediaItemIndex + 1, s.toMediaItem())
+                else com.varispeed.player.playback.QueueOps.insert(ctx.app.player, listOf(s.toMediaItem()), true)
             },
             enqueue = { s ->
-                if (player.mediaItemCount == 0) playList(listOf(s), 0) else player.addMediaItem(s.toMediaItem())
+                if (player.mediaItemCount == 0) playList(listOf(s), 0)
+                else com.varispeed.player.playback.QueueOps.insert(ctx.app.player, listOf(s.toMediaItem()), false)
             },
             addToPlaylist = { pickFor = it },
             editTags = { editing = it },
@@ -392,7 +393,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                         val more = similarTo(seed, songs, stats, favoriteKeys)
                         if (more.isEmpty()) toast("No similar songs found (needs matching artist or genre tags)")
                         else {
-                            player.addMediaItems((player.currentMediaItemIndex + 1).coerceAtMost(player.mediaItemCount), more.map { it.toMediaItem() })
+                            com.varispeed.player.playback.QueueOps.insert(ctx.app.player, more.map { it.toMediaItem() }, true)
                             toast("Added ${more.size} similar songs after this one")
                         }
                     }

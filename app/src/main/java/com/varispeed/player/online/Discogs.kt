@@ -76,8 +76,8 @@ object Discogs {
         return p.fold(0L) { acc, x -> acc * 60 + x.toLong() } * 1000
     }
 
-    suspend fun search(album: String, artist: String?, token: String): List<ReleaseHit> {
-        var url = "https://api.discogs.com/database/search?type=release&per_page=10&release_title=" + URLEncoder.encode(album.trim(), "UTF-8")
+    suspend fun search(album: String, artist: String?, token: String, bySong: Boolean = false): List<ReleaseHit> {
+        var url = "https://api.discogs.com/database/search?type=release&per_page=10&" + (if (bySong) "track=" else "release_title=") + URLEncoder.encode(album.trim(), "UTF-8")
         if (!artist.isNullOrBlank()) url += "&artist=" + URLEncoder.encode(artist.trim(), "UTF-8")
         val body = fetch(url, token) ?: return emptyList()
         val arr = JSONObject(body.toString(Charsets.UTF_8)).optJSONArray("results") ?: return emptyList()

@@ -384,7 +384,18 @@ private fun DownloadsTab() {
         )
     }
     Section("Folder") {
-        AppTextField(s.dlDir, { s.dlDir = it }, "Folder (blank = Music/MusivaR)")
+        var dirText by remember { mutableStateOf(s.dlDir) }
+        val pickDir = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree(),
+        ) { uri ->
+            val path = uri?.let { treeUriToPath(it) }
+            if (path != null) { dirText = path; s.dlDir = path }
+        }
+        AppTextField(dirText, { dirText = it; s.dlDir = it }, "Folder (blank = Music/MusivaR)")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppButton(onClick = { runCatching { pickDir.launch(null) } }, tonal = true) { Text("Choose folder…") }
+            if (dirText.isNotBlank()) AppButton(onClick = { dirText = ""; s.dlDir = "" }) { Text("Use default") }
+        }
         ToggleRow(
             "Organize into Artist / Album folders", s.dlOrganize, { s.dlOrganize = it },
             "Artist/Album/Song. Without an album it is Artist/Song; without an artist the song goes straight into the folder above.",
@@ -424,3 +435,12 @@ private fun DownloadsTab() {
         mgr.updateMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
 }
+
+/** Turns a folder picked with the system chooser into a normal path (downloads write files directly, which needs All files access). */
+internal fun treeUriToPath(uri: android.net.Uri): String? = runCatching {
+    val id = android.provider.DocumentsContract.getTreeDocumentId(uri) // e.g. "primary:Music/Downloads" or "1234-ABCD:Music"
+    val vol = id.substringBefore(':')
+    val rel = id.substringAfter(':', "")
+    val base = if (vol == "primary") android.os.Environment.getExternalStorageDirectory().path else "/storage/$vol"
+    if (rel.isEmpty()) base else "$base/$rel"
+}.getOrNull()

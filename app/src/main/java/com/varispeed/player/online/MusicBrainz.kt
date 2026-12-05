@@ -115,6 +115,35 @@ object MusicBrainz {
         }
     }
 
+    /** Releases that contain a recording with this title (and artist): for matching a single song that has no usable album tag. */
+    suspend fun searchSong(title: String, artist: String?): List<ReleaseHit> {
+        var q = "recording:" + quote(title.trim())
+        if (!artist.isNullOrBlank()) q += " AND artist:" + quote(artist.trim())
+        val url = "https://musicbrainz.org/ws/2/recording/?query=" + URLEncoder.encode(q, "UTF-8") + "&fmt=json&limit=8"
+        val body = fetch(url, true) ?: return emptyList()
+        val recs = JSONObject(String(body)).optJSONArray("recordings") ?: return emptyList()
+        val seen = HashSet<String>()
+        val out = ArrayList<Pair<Boolean, ReleaseHit>>()
+        for (i in 0 until recs.length()) {
+            val rec = recs.getJSONObject(i)
+            val who = credit(rec.optJSONArray("artist-credit"))
+            val rels = rec.optJSONArray("releases") ?: continue
+            for (j in 0 until rels.length()) {
+                val r = rels.getJSONObject(j)
+                val id = r.optString("id")
+                if (id.isEmpty() || !seen.add(id)) continue
+                out.add(
+                    (r.optString("status") == "Official") to ReleaseHit(
+                        id = id, title = r.optString("title"), artist = who, date = r.optString("date"),
+                        trackCount = r.optInt("track-count", 0), score = rec.optInt("score", 0),
+                        country = r.optString("country"), note = r.optString("disambiguation"),
+                    ),
+                )
+            }
+        }
+        return out.sortedByDescending { it.first }.map { it.second }.take(25)
+    }
+
     suspend fun release(id: String): ReleaseInfo {
         val url = "https://musicbrainz.org/ws/2/release/$id?inc=recordings+artist-credits+genres+release-groups&fmt=json"
         val body = fetch(url, true) ?: throw NetworkException("Release not found")

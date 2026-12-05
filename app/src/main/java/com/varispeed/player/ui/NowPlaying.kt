@@ -133,6 +133,7 @@ fun NowPlaying(
     onReplaceCover: (path: String, bytes: ByteArray, wholeAlbum: Boolean) -> Unit,
     onClose: () -> Unit,
 ) {
+    val exoPlayer = LocalContext.current.app.player
     var showCover by remember { mutableStateOf(false) }
     var replacingCover by remember { mutableStateOf(false) }
     var loopA by remember { mutableStateOf<Long?>(null) }
@@ -336,7 +337,7 @@ fun NowPlaying(
 
             // Transport
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                AppIconButton(onClick = { player.shuffleModeEnabled = !ui.shuffle }, selected = ui.shuffle) {
+                AppIconButton(onClick = { com.varispeed.player.playback.QueueOps.toggleShuffle(exoPlayer) }, selected = ui.shuffle) {
                     Icon(
                         Icons.Filled.Shuffle, "Shuffle",
                         tint = when {

@@ -166,12 +166,9 @@ class OnlineSearch(private val ctx: Context) {
     private fun queue(t: OnlineTrack, next: Boolean) {
         val p = app.player
         val item = (app.onlineLibrary.find(t.id)?.takeIf { it.localPath != null } ?: t).toMediaItem()
-        if (p.mediaItemCount == 0) {
-            p.setMediaItem(item); p.prepare(); p.play()
-        } else {
-            p.addMediaItem(if (next) p.currentMediaItemIndex + 1 else p.mediaItemCount, item)
-            toast(if (next) "Plays next" else "Added to queue")
-        }
+        val empty = p.mediaItemCount == 0
+        com.varispeed.player.playback.QueueOps.insert(p, listOf(item), next)
+        if (!empty) toast(if (next) "Plays next" else "Added to queue")
     }
 
     fun queueEntry(e: LookupEntry, next: Boolean) { trackOf(e)?.let { queue(it, next) } }

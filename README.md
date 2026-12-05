@@ -250,3 +250,10 @@ Dragging a song to a new place in the queue slid it back. The drop position was 
 ## Update 29
 
 The queue has a search box (title, artist, album). Rows keep their real position numbers while filtered, tapping a match clears the search and scrolls to that song in the full queue without playing it, and reordering is switched off while a search is active.
+
+## Update 30
+
+- **Play next / Add to queue now work while shuffled**: songs added "next" play right after the current one in the shuffle order, and "add to queue" goes to the end of what plays (before, ExoPlayer scattered them at random places). This covers the library lists, Search tab and "more like this".
+- **Shuffle reshuffles every time it is switched on** (app and widget): a fresh random order with the playing song first. Before, the old order was reused.
+- **Tag editor for single songs**: "Match this song online…" (the whole album is a separate button). A single song can be looked up by **song title** (every release it appears on, MusicBrainz or Discogs), so it works with no album tag. The review has **Cover only** and **All fields** buttons; songs without a paired track can still get just the cover. The wrong-release warning no longer fires just because a release has more tracks than the one song you matched.
+- **Choose folder…** next to the download folder setting opens the system folder picker (writing there still needs All files access).
