@@ -41,7 +41,7 @@ private val REVERB_PRESETS = listOf(
 private fun freqLabel(hz: Int) = if (hz >= 1000) "${(hz / 1000.0 * 10).roundToInt() / 10.0} kHz" else "$hz Hz"
 
 @Composable
-private fun FxSlider(label: String, value: Int, range: IntRange, unit: String, onChange: (Int) -> Unit) {
+internal fun FxSlider(label: String, value: Int, range: IntRange, unit: String, onChange: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.width(76.dp), style = MaterialTheme.typography.bodySmall)
         AppSlider(

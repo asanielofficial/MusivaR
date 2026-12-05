@@ -257,3 +257,7 @@ The queue has a search box (title, artist, album). Rows keep their real position
 - **Shuffle reshuffles every time it is switched on** (app and widget): a fresh random order with the playing song first. Before, the old order was reused.
 - **Tag editor for single songs**: "Match this song online…" (the whole album is a separate button). A single song can be looked up by **song title** (every release it appears on, MusicBrainz or Discogs), so it works with no album tag. The review has **Cover only** and **All fields** buttons; songs without a paired track can still get just the cover. The wrong-release warning no longer fires just because a release has more tracks than the one song you matched.
 - **Choose folder…** next to the download folder setting opens the system folder picker (writing there still needs All files access).
+
+## Update 31
+
+Input gain (-12 to +12 dB, applied before the equalizer) was only in the EQ tab of the Now playing effects panel; it is now also on the Varispeed tab, with a button to set it back to 0. It is the same setting in both places.

@@ -469,6 +469,20 @@ fun EffectsDropdown(ui: PlayerUi, tracker: PlaybackTracker) {
                     NudgeButton("+1 st", Modifier.weight(1f)) { setSemitones(if (snap) st.roundToInt() + 1.0 else st + 1.0, true) }
                 }
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                // Input gain lives here too (it is the same setting as in the EQ tab), so it is one tap away while listening.
+                val fxApp = LocalContext.current.app
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        FxSlider("Input gain", fxApp.settings.inGainDb, -12..12, " dB") {
+                            fxApp.settings.inGainDb = it
+                            fxApp.effects.load(fxApp.settings)
+                        }
+                    }
+                    if (fxApp.settings.inGainDb != 0) NudgeButton("0", Modifier.width(44.dp), tonal = true) {
+                        fxApp.settings.inGainDb = 0
+                        fxApp.effects.load(fxApp.settings)
+                    }
+                }
                 ToggleRow("Snap slider to whole semitones", snap, { snap = it })
                 ToggleRow(
                     "Each song remembers its own speed",
