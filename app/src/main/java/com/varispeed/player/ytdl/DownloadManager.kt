@@ -219,6 +219,18 @@ class DownloadManager(private val context: Context, private val settings: AppSet
         save()
     }
 
+    /** Uses a YouTube address chosen by hand for a Spotify track, and queues it. */
+    fun chooseMatch(job: DlJob, url: String) {
+        if (job.status == DlStatus.Running || job.status == DlStatus.Done) return
+        Ytdl.clearCancel(job.id)
+        job.resolved = url
+        job.progress = 0f
+        job.detail = ""
+        job.status = DlStatus.Queued
+        save()
+        ensureWorker()
+    }
+
     fun retry(job: DlJob) {
         if (job.status != DlStatus.Failed && job.status != DlStatus.Cancelled) return
         job.progress = 0f

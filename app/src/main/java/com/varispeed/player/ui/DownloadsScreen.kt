@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
@@ -67,6 +69,8 @@ fun DownloadsScreen(onBack: () -> Unit) {
     var narrow by remember { mutableStateOf("") }
     var durFilter by remember { mutableStateOf(0) } // 0 any, 1 up to 10 min, 2 over 10 min
     var asAlbum by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf<DlJob?>(null) }
+    picking?.let { job -> MatchPicker(job, onPick = { url -> mgr.chooseMatch(job, url); picking = null }, onDismiss = { picking = null }) }
 
     // A link shared in from another app arrives here and is looked up right away.
     LaunchedEffect(mgr.pendingUrl) {
@@ -230,7 +234,7 @@ fun DownloadsScreen(onBack: () -> Unit) {
                             }
                         }
                     }
-                    items(mgr.jobs.toList().asReversed(), key = { it.id }) { job -> JobRow(job, onCancel = { mgr.cancel(job) }, onRetry = { mgr.retry(job) }, onPause = { mgr.pause(job) }, onResume = { mgr.resume(job) }) }
+                    items(mgr.jobs.toList().asReversed(), key = { it.id }) { job -> JobRow(job, onCancel = { mgr.cancel(job) }, onRetry = { mgr.retry(job) }, onPause = { mgr.pause(job) }, onResume = { mgr.resume(job) }, onOtherMatch = { picking = job }) }
                 }
                 item {
                     val (dir, why) = remember(settings.dlDir) { Ytdl.targetDir(ctx, settings) }
@@ -245,7 +249,7 @@ fun DownloadsScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun JobRow(job: DlJob, onCancel: () -> Unit, onRetry: () -> Unit, onPause: () -> Unit, onResume: () -> Unit) {
+private fun JobRow(job: DlJob, onCancel: () -> Unit, onRetry: () -> Unit, onPause: () -> Unit, onResume: () -> Unit, onOtherMatch: () -> Unit) {
     val luna = LocalLuna.current
     Column(Modifier.fillMaxWidth().raisedPanel().padding(10.dp)) {
         Text(job.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
@@ -272,6 +276,50 @@ private fun JobRow(job: DlJob, onCancel: () -> Unit, onRetry: () -> Unit, onPaus
             if (job.status == DlStatus.Paused) AppButton(onClick = onResume, tonal = true) { Text("Resume") }
             if (job.status == DlStatus.Queued || job.status == DlStatus.Running || job.status == DlStatus.Paused) AppButton(onClick = onCancel) { Text("Cancel") }
             if (job.status == DlStatus.Failed || job.status == DlStatus.Cancelled) AppButton(onClick = onRetry) { Text("Retry") }
+            // Spotify tracks are matched to a YouTube upload automatically; this lets you choose a different one.
+            if (job.sp?.id?.length == 22 && job.status != DlStatus.Running && job.status != DlStatus.Done) AppButton(onClick = onOtherMatch) { Text("Other match") }
         }
     }
+}
+
+@Composable
+private fun MatchPicker(job: DlJob, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val sp = job.sp ?: return
+    var list by remember { mutableStateOf<List<com.varispeed.player.ytdl.LookupEntry>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(job.id) {
+        val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.varispeed.player.ytdl.SpotifyMatch.candidates(ctx, sp, job.id) }
+        }
+        r.onSuccess { list = it }.onFailure { error = it.message ?: "Search failed" }
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Pick the right upload", maxLines = 2) },
+        text = {
+            Column {
+                Text("${sp.artists.firstOrNull().orEmpty()} - ${sp.title}" + if (sp.durationSec > 0) "  (${sp.durationSec / 60}:%02d)".format(sp.durationSec % 60) else "", style = MaterialTheme.typography.bodySmall)
+                val l = list
+                when {
+                    error != null -> Text(error ?: "", color = MaterialTheme.colorScheme.error)
+                    l == null -> AppSpinner()
+                    else -> androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        items(l.size) { i ->
+                            val e = l[i]
+                            Column(Modifier.fillMaxWidth().clickable { onPick(e.url) }.padding(vertical = 8.dp)) {
+                                Text(e.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    listOf(e.uploader, if (e.durationSec > 0) "%d:%02d".format(e.durationSec / 60, e.durationSec % 60) else "").filter { it.isNotBlank() }.joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { AppButton(onClick = onDismiss, tonal = true) { Text("Cancel") } },
+    )
 }

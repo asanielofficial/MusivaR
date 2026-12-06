@@ -261,3 +261,7 @@ The queue has a search box (title, artist, album). Rows keep their real position
 ## Update 31
 
 Input gain (-12 to +12 dB, applied before the equalizer) was only in the EQ tab of the Now playing effects panel; it is now also on the Varispeed tab, with a button to set it back to 0. It is the same setting in both places.
+
+## Update 32
+
+Spotify downloads: **Other match** on a waiting, paused, failed or cancelled download shows the top YouTube candidates (title, uploader, length) so you can choose the right upload by hand; the chosen one is downloaded with the Spotify tags and cover.

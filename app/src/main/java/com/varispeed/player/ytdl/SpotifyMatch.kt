@@ -51,6 +51,22 @@ object SpotifyMatch {
         return Ytdl.parseLookup(JSONObject(out.substring(a, b + 1)), "", true).entries
     }
 
+    /** The best few YouTube candidates for a track, best first, so the user can pick one by hand. Blocking. */
+    fun candidates(ctx: Context, sp: SpTrack, jobId: Long): List<LookupEntry> {
+        val q = (sp.artists.firstOrNull().orEmpty() + " " + sp.title).trim()
+        val targets = listOf(
+            "https://music.youtube.com/search?q=" + URLEncoder.encode(q, "UTF-8"),
+            "ytsearch10:$q",
+        )
+        val all = LinkedHashMap<String, LookupEntry>()
+        var failure: Throwable? = null
+        for (t in targets) {
+            runCatching { search(ctx, t, jobId) }.onSuccess { l -> l.forEach { all.putIfAbsent(it.url, it) } }.onFailure { failure = it }
+        }
+        if (all.isEmpty()) throw failure ?: IllegalStateException("No results")
+        return all.values.sortedByDescending { score(sp, it) }.take(10)
+    }
+
     /** Returns the YouTube URL and, when the match is doubtful, a note for the user. Blocking. */
     fun find(ctx: Context, sp: SpTrack, jobId: Long): Pair<String, String?> {
         val q = (sp.artists.firstOrNull().orEmpty() + " " + sp.title).trim()
