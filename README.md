@@ -269,3 +269,9 @@ Spotify downloads: **Other match** on a waiting, paused, failed or cancelled dow
 ## Update 33: playlist import
 
 Search tab → **Import**: paste a Spotify or YouTube / YouTube Music playlist or album link, or choose a CSV file (an Exportify export works for Spotify, and the same kind of file exists for Apple Music, Deezer and Tidal playlists; any CSV with a header row containing Track Name / Title and Artist Name / Artist, optionally Album and Duration, is understood). Songs land in **Saved** under the playlist's name, with filter chips per import. YouTube playlists import instantly. Spotify and CSV songs have no YouTube address, so each is found on YouTube Music one at a time (a few seconds each; keep the app open, cancel any time); songs it can't find are listed. Imported Spotify songs keep Spotify's cover, album and year, and downloading them writes those tags.
+
+## Update 34: sleep timer and volume boost
+
+The sleep timer dialog can now stop at **the end of this song, this album or the queue** (album = the last song before the album name changes; queue = the last song in the current play order, shuffle included), or **at a time of day** (a time picker; if the time has passed it means tomorrow). Minute presets and +5 / +15 are unchanged, and the fade-out still applies. The Now Playing label shows what the timer is waiting for.
+
+**Input gain** now goes up to **+24 dB** (was +12) in both the effects panel and Now Playing, so quiet recordings can be boosted well past 100%. Turn the output stage to *limiter* (Effects → Output) to keep boosted peaks from clipping.

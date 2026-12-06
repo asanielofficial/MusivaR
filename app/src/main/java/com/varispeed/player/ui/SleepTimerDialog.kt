@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.varispeed.player.data.AppSettings
+import com.varispeed.player.playback.SleepEnd
 import com.varispeed.player.playback.SleepTimer
 
 private val MINUTES = listOf(5, 10, 15, 30, 45, 60, 90, 120)
@@ -25,7 +26,7 @@ fun SleepTimerDialog(timer: SleepTimer, settings: AppSettings, onDismiss: () -> 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (timer.active) {
                     Text(
-                        if (timer.endOfSong) "Stops at the end of this song."
+                        if (timer.endMode != null) "Stops at the end of ${timer.endMode?.label}."
                         else "Stops in ${formatTime(timer.remainingMs)}.",
                         style = MaterialTheme.typography.titleSmall,
                     )
@@ -49,9 +50,20 @@ fun SleepTimerDialog(timer: SleepTimer, settings: AppSettings, onDismiss: () -> 
                         }
                     }
                 }
-                AppButton(onClick = { timer.startEndOfSong(); onDismiss() }, Modifier.fillMaxWidth(), tonal = timer.endOfSong) {
-                    Text("End of this song")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SleepEnd.entries.forEach { m ->
+                        AppChoice("End of ${m.label.removePrefix("this ").removePrefix("the ")}", timer.endMode == m, { timer.startEnd(m); onDismiss() })
+                    }
                 }
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                AppButton(onClick = {
+                    val now = java.util.Calendar.getInstance()
+                    android.app.TimePickerDialog(
+                        ctx, { _, h, m -> timer.startAtClock(h, m); onDismiss() },
+                        now.get(java.util.Calendar.HOUR_OF_DAY), now.get(java.util.Calendar.MINUTE),
+                        android.text.format.DateFormat.is24HourFormat(ctx),
+                    ).show()
+                }, Modifier.fillMaxWidth()) { Text("At a time of day…") }
                 ToggleRow("Fade out", settings.sleepFade, { settings.sleepFade = it })
                 if (settings.sleepFade) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

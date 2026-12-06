@@ -301,7 +301,7 @@ fun NowPlaying(
 
             if (timer.active) {
                 Text(
-                    if (timer.endOfSong) "Sleep timer: end of this song" else "Sleep timer: ${formatTime(timer.remainingMs)} left",
+                    if (timer.endMode != null) "Sleep timer: end of ${timer.endMode?.label}" else "Sleep timer: ${formatTime(timer.remainingMs)} left",
                     style = MaterialTheme.typography.labelMedium,
                 )
             }
@@ -473,7 +473,7 @@ fun EffectsDropdown(ui: PlayerUi, tracker: PlaybackTracker) {
                 val fxApp = LocalContext.current.app
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) {
-                        FxSlider("Input gain", fxApp.settings.inGainDb, -12..12, " dB") {
+                        FxSlider("Input gain (boost)", fxApp.settings.inGainDb, -12..24, " dB") {
                             fxApp.settings.inGainDb = it
                             fxApp.effects.load(fxApp.settings)
                         }

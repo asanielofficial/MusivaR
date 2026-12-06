@@ -65,7 +65,7 @@ fun EqControls() {
     val app = LocalContext.current.app
     val s = app.settings
     val upd = { push(s, app) }
-    FxSlider("Input gain", s.inGainDb, -12..12, " dB") { s.inGainDb = it; upd() }
+    FxSlider("Input gain (boost)", s.inGainDb, -12..24, " dB") { s.inGainDb = it; upd() }
     Text("Applied before the equalizer. Lower it if boosted bands clip.", style = MaterialTheme.typography.bodySmall)
     ToggleRow("Equalizer", s.eqOn, { s.eqOn = it; upd() })
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
