@@ -101,7 +101,7 @@ class OnlineImport(private val ctx: Context) {
         for ((i, sp) in tracks.withIndex()) {
             current = "${sp.artists.firstOrNull().orEmpty()} - ${sp.title}"
             val r = withContext(Dispatchers.IO) { runCatching { SpotifyMatch.find(ctx, sp, -(i + 1L)) } }
-            ensureActive()
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
             val found = r.getOrNull()
             val id = found?.first?.let { Stream.videoIdOf(it) }
             if (id != null) {
