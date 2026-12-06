@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -137,22 +138,34 @@ fun OnlineSearchTab(search: OnlineSearch) {
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OnlineSection.entries.forEach { s ->
-                AppChoice(s.label, !search.showSaved && search.section == s, {
-                    val changed = search.section != s || search.showSaved
+                AppChoice(s.label, !search.showSaved && !search.showImport && search.section == s, {
+                    val changed = search.section != s || search.showSaved || search.showImport
                     search.section = s
                     search.showSaved = false
+                    search.showImport = false
                     if (changed && search.query.isNotBlank()) search.search()
                 })
             }
-            AppChoice("Saved (${lib.tracks.size})", search.showSaved, { search.showSaved = true })
+            AppChoice("Saved (${lib.tracks.size})", search.showSaved && !search.showImport, { search.showSaved = true; search.showImport = false })
+            AppChoice("Import", search.showImport, { search.showImport = true; search.showSaved = false })
+        }
+
+        if (search.showImport) {
+            ImportPanel(search)
+            return@Column
         }
 
         if (search.showSaved) {
             var filter by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+            val groups = lib.tracks.map { it.group }.filter { it.isNotBlank() }.distinct()
             val shown = lib.tracks.filter {
-                filter.isBlank() || listOf(it.title, it.artist, it.album).joinToString(" ").contains(filter.trim(), ignoreCase = true)
+                (search.savedGroup.isBlank() || it.group == search.savedGroup) && (filter.isBlank() || listOf(it.title, it.artist, it.album).joinToString(" ").contains(filter.trim(), ignoreCase = true))
             }
             if (lib.tracks.isNotEmpty()) {
+                if (groups.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AppChoice("All", search.savedGroup.isBlank(), { search.savedGroup = "" })
+                    groups.forEach { g -> AppChoice(g, search.savedGroup == g, { search.savedGroup = g }) }
+                }
                 AppTextField(filter, { filter = it }, "Filter saved songs")
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppButton(onClick = { search.playSaved(shown, 0) }, enabled = shown.isNotEmpty()) { Text("Play all") }
@@ -224,6 +237,50 @@ fun OnlineSearchTab(search: OnlineSearch) {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ImportPanel(search: OnlineSearch) {
+    val ctx = LocalContext.current
+    val imp = ctx.app.onlineImport
+    var link by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            val name = runCatching {
+                ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            }.getOrNull()?.substringBeforeLast('.') ?: "Imported playlist"
+            imp.fromCsv(uri, name)
+        }
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Import a playlist", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Paste a Spotify or YouTube / YouTube Music playlist or album link, or choose a CSV file (for example an Exportify export of a Spotify, " +
+                "Apple Music, Deezer or Tidal playlist). Songs are added to Saved under the playlist's name. Spotify and CSV songs have to be found on YouTube Music one by one, " +
+                "about a few seconds each, so keep the app open for long lists.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        AppTextField(link, { link = it }, "Playlist link")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppButton(onClick = { imp.fromLink(link) }, enabled = link.isNotBlank() && !imp.running, tonal = true) { Text("Import link") }
+            AppButton(onClick = { runCatching { pick.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream")) } }, enabled = !imp.running) { Text("Choose CSV file…") }
+        }
+        if (imp.running) {
+            Text(
+                if (imp.total == 0) "Reading the playlist…" else "${imp.done} of ${imp.total} · ${imp.added} added",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (imp.current.isNotBlank()) Text(imp.current, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+            AppButton(onClick = { imp.cancel() }) { Text("Cancel") }
+        }
+        imp.message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        if (!imp.running && imp.failed.isNotEmpty()) {
+            Text("Not found on YouTube Music:", style = MaterialTheme.typography.titleSmall)
+            imp.failed.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
     }
 }

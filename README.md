@@ -265,3 +265,7 @@ Input gain (-12 to +12 dB, applied before the equalizer) was only in the EQ tab 
 ## Update 32
 
 Spotify downloads: **Other match** on a waiting, paused, failed or cancelled download shows the top YouTube candidates (title, uploader, length) so you can choose the right upload by hand; the chosen one is downloaded with the Spotify tags and cover.
+
+## Update 33: playlist import
+
+Search tab → **Import**: paste a Spotify or YouTube / YouTube Music playlist or album link, or choose a CSV file (an Exportify export works for Spotify, and the same kind of file exists for Apple Music, Deezer and Tidal playlists; any CSV with a header row containing Track Name / Title and Artist Name / Artist, optionally Album and Duration, is understood). Songs land in **Saved** under the playlist's name, with filter chips per import. YouTube playlists import instantly. Spotify and CSV songs have no YouTube address, so each is found on YouTube Music one at a time (a few seconds each; keep the app open, cancel any time); songs it can't find are listed. Imported Spotify songs keep Spotify's cover, album and year, and downloading them writes those tags.

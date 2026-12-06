@@ -41,6 +41,8 @@ class OnlineSearch(private val ctx: Context) {
     var query by mutableStateOf("")
     var section by mutableStateOf(OnlineSection.Songs)
     var showSaved by mutableStateOf(false)
+    var showImport by mutableStateOf(false)
+    var savedGroup by mutableStateOf("")
     var results by mutableStateOf<List<LookupEntry>>(emptyList())
     var searched by mutableStateOf("") // the query + section the results belong to
     var loading by mutableStateOf(false)

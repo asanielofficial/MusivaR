@@ -110,6 +110,8 @@ class VarispeedApp : Application() {
     val onlineLibrary: com.varispeed.player.ytdl.OnlineLibrary by lazy { com.varispeed.player.ytdl.OnlineLibrary(this) }
     val onlineSearch: com.varispeed.player.ytdl.OnlineSearch by lazy { com.varispeed.player.ytdl.OnlineSearch(this) }
 
+    val onlineImport: com.varispeed.player.ytdl.OnlineImport by lazy { com.varispeed.player.ytdl.OnlineImport(this) }
+
     val downloads: DownloadManager by lazy { DownloadManager(this, settings) }
 
     /** Set by a widget button: "now", "shuffle", "daily" or "favorites". The main screen acts on it and clears it. */

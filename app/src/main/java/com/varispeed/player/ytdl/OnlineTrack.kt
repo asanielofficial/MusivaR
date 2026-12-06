@@ -24,6 +24,8 @@ data class OnlineTrack(
     val year: String = "",
     val trackNo: Int = 0,
     val localPath: String? = null,
+    /** Name of the import it came from (a playlist title), or empty. */
+    val group: String = "",
 ) {
     val watchUrl: String get() = "https://music.youtube.com/watch?v=$id"
 
@@ -48,18 +50,18 @@ data class OnlineTrack(
 
     /** For the download pipeline: a track whose YouTube address is already known. */
     fun toSp(separator: Char): SpTrack {
-        val cover = thumb.takeIf { it.contains("googleusercontent") || it.contains("ggpht") }.orEmpty() // square art only
+        val cover = thumb.takeIf { it.isNotBlank() && !it.contains("ytimg.com") }.orEmpty() // real album art only; video thumbnails are not square
         val artists = artist.split(separator).map { it.trim() }.filter { it.isNotEmpty() }
         return SpTrack(id, title, artists, album, "", trackNo, 0, year, durationSec, cover)
     }
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("title", title).put("artist", artist).put("album", album)
-        .put("dur", durationSec).put("thumb", thumb).put("year", year).put("no", trackNo).put("local", localPath ?: JSONObject.NULL)
+        .put("dur", durationSec).put("thumb", thumb).put("year", year).put("no", trackNo).put("local", localPath ?: JSONObject.NULL).put("group", group)
 
     companion object {
         fun fromJson(o: JSONObject) = OnlineTrack(
             o.optString("id"), o.optString("title"), o.optString("artist"), o.optString("album"), o.optInt("dur"),
-            o.optString("thumb"), o.optString("year"), o.optInt("no"), if (o.isNull("local")) null else o.optString("local"),
+            o.optString("thumb"), o.optString("year"), o.optInt("no"), if (o.isNull("local")) null else o.optString("local"), o.optString("group"),
         )
     }
 }
