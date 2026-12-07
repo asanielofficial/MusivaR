@@ -10,8 +10,8 @@ data class PlayEntry(val at: Long, val key: String)
  * A plain file rather than a database table, so it can never get in the way of the stats database.
  * History from before this log existed is not in it; play counts themselves are unaffected.
  */
-class PlayLog(context: Context) {
-    private val file = File(context.filesDir, "plays.log")
+class PlayLog(context: Context, name: String = "plays.log") {
+    private val file = File(context.filesDir, name)
     private val lock = Any()
 
     fun append(key: String, at: Long) {

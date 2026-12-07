@@ -63,6 +63,18 @@ fun StatsScreen(
         value = withContext(Dispatchers.Default) { ListeningStats.compute(songs, stats, ctx.app.playLog.readAll()) }
     }
 
+    val skips by produceState<List<com.varispeed.player.data.Ranked>>(emptyList(), songs) {
+        value = withContext(Dispatchers.Default) { ListeningStats.mostSkipped(songs, ctx.app.skipLog.readAll()) }
+    }
+    val logYears by produceState<List<Int>>(emptyList()) {
+        value = withContext(Dispatchers.Default) { ListeningStats.years(ctx.app.playLog.readAll()) }
+    }
+    var year by remember { mutableStateOf<Int?>(null) }
+    val recap by produceState<com.varispeed.player.data.YearRecap?>(null, songs, year, logYears) {
+        val y = year ?: logYears.firstOrNull()
+        value = if (y == null) null else withContext(Dispatchers.Default) { ListeningStats.yearRecap(songs, ctx.app.playLog.readAll(), y) }
+    }
+
     AppBackground(Modifier.pointerInput(Unit) {}) {
         Column(Modifier.systemBarsPadding()) {
             Row(Modifier.fillMaxWidth().titleBar(), verticalAlignment = Alignment.CenterVertically) {
@@ -78,6 +90,22 @@ fun StatsScreen(
             } else {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
                     Overview(s)
+                    recap?.let { r ->
+                        Section("Your ${r.year}") {
+                            if (logYears.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                logYears.take(4).forEach { y -> AppChoice("$y", y == r.year, { year = y }) }
+                            }
+                            Text("${r.plays} plays · ${r.songsPlayed} different songs · ${r.newSongs} new to you", style = MaterialTheme.typography.titleSmall)
+                            Text("About ${duration(r.listenedMs)} of listening", style = MaterialTheme.typography.bodyMedium)
+                            r.topSongs.firstOrNull()?.let { Text("Song of the year: ${it.title} (${it.subtitle}), ${it.plays}×", style = MaterialTheme.typography.bodyMedium) }
+                            r.topArtists.firstOrNull()?.let { Text("Artist of the year: ${it.title}, ${it.plays} plays", style = MaterialTheme.typography.bodyMedium) }
+                            r.topAlbum?.let { Text("Album of the year: ${it.title}, ${it.plays} plays", style = MaterialTheme.typography.bodyMedium) }
+                            r.topMonth?.let { Text("Busiest month: ${it.first} (${it.second} plays)", style = MaterialTheme.typography.bodyMedium) }
+                            r.busiestDay?.let { Text("Busiest day: ${it.date} (${it.plays} plays)", style = MaterialTheme.typography.bodyMedium) }
+                            if (r.longestStreak > 1) Text("Longest streak: ${r.longestStreak} days in a row", style = MaterialTheme.typography.bodyMedium)
+                            Text("Built from the play history logged since this feature was added.", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     Days(s)
                     Rankings("Top songs", s.topSongs) { i -> onPlay(s.topSongs.mapNotNull { it.song }, i) }
                     Rankings("Top artists", s.topArtists, null)
@@ -85,6 +113,7 @@ fun StatsScreen(
                         AppButton(onClick = { showArtists = true }, Modifier.fillMaxWidth().padding(bottom = 8.dp)) { Text("Most played artists…") }
                     }
                     Rankings("Top albums", s.topAlbums, null)
+                    Rankings("Most skipped", skips) { i -> onPlay(skips.mapNotNull { it.song }, i) }
                     Spacer(Modifier.height(24.dp))
                 }
             }

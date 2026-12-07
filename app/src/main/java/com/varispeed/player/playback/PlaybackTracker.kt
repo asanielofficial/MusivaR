@@ -33,6 +33,7 @@ class PlaybackTracker(
     private val scope: CoroutineScope,
     private val settings: AppSettings,
     private val log: PlayLog,
+    private val skipLog: PlayLog? = null,
 ) : Player.Listener {
 
     /** When true the rate stays where you set it across songs, and nothing is saved per song. */
@@ -40,6 +41,7 @@ class PlaybackTracker(
 
     private var listenedMs = 0L
     private var counted = false
+    private var curKey: String? = null
 
     init {
         player.addListener(this)
@@ -93,6 +95,12 @@ class PlaybackTracker(
     }
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        val prev = curKey
+        if (prev != null && !counted && reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && skipLog != null) {
+            val now = System.currentTimeMillis()
+            scope.launch(Dispatchers.IO) { runCatching { skipLog.append(prev, now) } }
+        }
+        curKey = keyOf(mediaItem)
         listenedMs = 0
         counted = false
         if (mediaItem == null || keepRate) return

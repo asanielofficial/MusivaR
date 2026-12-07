@@ -44,6 +44,8 @@ class VarispeedApp : Application() {
     val prefs: SharedPreferences by lazy { getSharedPreferences("varispeed", MODE_PRIVATE) }
     val settings: AppSettings by lazy { AppSettings(prefs) }
     val playLog: PlayLog by lazy { PlayLog(this) }
+    /** Songs moved past before they counted as played (a skip). */
+    val skipLog: PlayLog by lazy { PlayLog(this, "skips.log") }
     val favorites: Favorites by lazy { Favorites(prefs).also { f -> f.onChange = { runCatching { widgetUpdater.refresh() } } } }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -67,7 +69,7 @@ class VarispeedApp : Application() {
             .also { com.varispeed.player.playback.Diag.attach(it) }
     }
 
-    val tracker: PlaybackTracker by lazy { PlaybackTracker(player, db.statsDao(), prefs, scope, settings, playLog) }
+    val tracker: PlaybackTracker by lazy { PlaybackTracker(player, db.statsDao(), prefs, scope, settings, playLog, skipLog) }
 
     val queueStore: QueueStore by lazy { QueueStore(this, player, prefs, scope) }
 

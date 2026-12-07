@@ -279,3 +279,9 @@ The sleep timer dialog can now stop at **the end of this song, this album or the
 ## Update 35: better lyrics
 
 In the lyrics view, **Other…** (or **Choose…** when a song has none) searches **LRCLIB and KuGou** and lists every match with its artist, source, length and whether it is timed; tap one to use it. KuGou helps a lot with Asian-language and less common songs. **Edit** (or **Write**) opens the lyrics as text so you can fix lines or paste your own, plain or LRC with `[mm:ss.xx]` stamps; saving an empty box removes them. Edited and chosen lyrics are saved the same way as downloaded ones (a `.lrc` next to the song, or in the app's storage). The old Re-download button is replaced by Other…, which gives you the choice.
+
+## Update 36: skips and "Your year"
+
+**Listening stats** now has a **Your 2026** section (pick another year with the chips once you have more than one): plays, different songs, how many were new to you, estimated listening time, song / artist / album of the year, busiest month and day, and your longest streak of consecutive days. It is built from the play history the app has logged, so it fills in from when day-by-day history began.
+
+The app now also remembers **skips**: moving to another song before the current one counted as played. **Most skipped** lists the songs you skip most; tap to play them. Skip history starts from this update and isn't part of backups yet.
