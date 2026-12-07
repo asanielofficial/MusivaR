@@ -47,6 +47,30 @@ fun LyricsView(ui: PlayerUi, modifier: Modifier = Modifier) {
     var busy by remember(path) { mutableStateOf(false) }
     var message by remember(path) { mutableStateOf<String?>(null) }
     var offsetMs by remember(path) { mutableIntStateOf(0) }
+    var showPicker by remember(path) { mutableStateOf(false) }
+    var showEdit by remember(path) { mutableStateOf(false) }
+    var cands by remember(path) { mutableStateOf<List<LyricsStore.Candidate>?>(null) }
+    var pickErr by remember(path) { mutableStateOf<String?>(null) }
+
+    fun apply(text: String?) {
+        val p = text?.let { parseLyrics(it) }
+        if (p == null) { message = "Those lyrics were empty."; return }
+        scope.launch(Dispatchers.IO) { LyricsStore.save(ctx, path, text) }
+        lyrics = p
+        showPicker = false
+    }
+
+    fun openPicker() {
+        showPicker = true
+        if (cands != null || md == null) return
+        pickErr = null
+        scope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching { LyricsStore.candidates(md.title?.toString().orEmpty(), md.artist?.toString().orEmpty(), (ui.durationMs / 1000).toInt()) }
+            }
+            r.onSuccess { cands = it }.onFailure { pickErr = "Couldn't reach the lyrics services (${it.message ?: it.javaClass.simpleName})." }
+        }
+    }
 
     fun fetch() {
         if (busy || md == null) return
@@ -92,7 +116,11 @@ fun LyricsView(ui: PlayerUi, modifier: Modifier = Modifier) {
                             style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp),
                         )
                         message?.let { Text(it, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center) }
-                        AppButton(onClick = { fetch() }, tonal = true, modifier = Modifier.padding(top = 8.dp)) { Text("Download lyrics") }
+                        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            AppButton(onClick = { fetch() }, tonal = true) { Text("Download") }
+                            AppButton(onClick = { openPicker() }) { Text("Choose…") }
+                            AppButton(onClick = { showEdit = true }) { Text("Write") }
+                        }
                     }
                 }
             }
@@ -127,7 +155,8 @@ fun LyricsView(ui: PlayerUi, modifier: Modifier = Modifier) {
                 Text("Not timed", style = MaterialTheme.typography.bodySmall)
             }
             androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-            AppButton(onClick = { fetch() }, enabled = !busy) { Text("Re-download") }
+            AppButton(onClick = { openPicker() }) { Text("Other…") }
+            AppButton(onClick = { showEdit = true }) { Text("Edit") }
             AppButton(onClick = {
                 LyricsStore.delete(ctx, path)
                 lyrics = null
@@ -135,5 +164,61 @@ fun LyricsView(ui: PlayerUi, modifier: Modifier = Modifier) {
             }) { Text("Delete") }
         }
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    }
+
+    if (showPicker) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showPicker = false },
+            title = { Text("Choose lyrics") },
+            text = {
+                val c = cands
+                when {
+                    pickErr != null -> Text(pickErr!!)
+                    c == null -> Text("Searching LRCLIB and KuGou…")
+                    c.isEmpty() -> Text("No lyrics found. You can write or paste them with Edit.")
+                    else -> LazyColumn(Modifier.fillMaxWidth()) {
+                        items(c.size) { i ->
+                            val x = c[i]
+                            Column(
+                                Modifier.fillMaxWidth().clickable {
+                                    scope.launch {
+                                        val t = withContext(Dispatchers.IO) { runCatching { x.load() }.getOrNull() }
+                                        apply(t)
+                                    }
+                                }.padding(vertical = 8.dp),
+                            ) {
+                                Text(x.title.ifBlank { "(untitled)" }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text(
+                                    "${x.artist} · ${x.source} · ${if (x.synced) "timed" else "plain"}" +
+                                        if (x.durationSec > 0) " · %d:%02d".format(x.durationSec / 60, x.durationSec % 60) else "",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { showPicker = false }) { Text("Close") } },
+        )
+    }
+    if (showEdit) {
+        var text by remember { mutableStateOf(lyrics?.raw.orEmpty()) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showEdit = false },
+            title = { Text("Edit lyrics") },
+            text = {
+                Column {
+                    Text("Plain text, or LRC with [mm:ss.xx] stamps for timed lyrics.", style = MaterialTheme.typography.bodySmall)
+                    androidx.compose.material3.OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().padding(top = 8.dp), minLines = 8, maxLines = 12)
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    if (text.isBlank()) { LyricsStore.delete(ctx, path); lyrics = null } else apply(text)
+                    showEdit = false
+                }) { Text("Save") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { showEdit = false }) { Text("Cancel") } },
+        )
     }
 }

@@ -121,4 +121,39 @@ object LyricsStore {
         }
         return best?.let { pick(it) }
     }
+
+    /** One possible lyrics match from a lyrics service. [load] fetches the text (blocking). */
+    class Candidate(val source: String, val title: String, val artist: String, val durationSec: Int, val synced: Boolean, val load: () -> String?)
+
+    /** All matches from LRCLIB and KuGou for the chooser. Blocking; a source that fails is skipped. */
+    fun candidates(title: String, artist: String, durationSec: Int): List<Candidate> {
+        val firstArtist = artist.split(';', '/', ',').firstOrNull()?.trim().orEmpty().ifBlank { artist }
+        val out = ArrayList<Candidate>()
+        runCatching {
+            val body = get("https://lrclib.net/api/search?track_name=${enc(title)}&artist_name=${enc(firstArtist)}")
+            val arr = JSONArray(body ?: "[]")
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val text = pick(o) ?: continue
+                val synced = o.optString("syncedLyrics").let { it.isNotBlank() && it != "null" }
+                out.add(Candidate("LRCLIB", o.optString("trackName"), o.optString("artistName"), o.optDouble("duration", 0.0).toInt(), synced) { text })
+            }
+        }
+        runCatching {
+            val kw = enc("$firstArtist - $title".trim(' ', '-'))
+            val body = get("https://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=$kw&duration=${durationSec * 1000}&hash=") ?: return@runCatching
+            val arr = JSONObject(body).optJSONArray("candidates") ?: return@runCatching
+            for (i in 0 until minOf(arr.length(), 8)) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("id"); val key = o.optString("accesskey")
+                if (id.isEmpty() || key.isEmpty()) continue
+                out.add(Candidate("KuGou", o.optString("song"), o.optString("singer"), o.optInt("duration") / 1000, true) {
+                    val r = get("https://lyrics.kugou.com/download?ver=1&client=pc&id=$id&accesskey=$key&fmt=lrc&charset=utf8")
+                    val c = r?.let { JSONObject(it).optString("content") }.orEmpty()
+                    if (c.isBlank()) null else String(android.util.Base64.decode(c, android.util.Base64.DEFAULT), Charsets.UTF_8).removePrefix("\uFEFF")
+                })
+            }
+        }
+        return out.sortedWith(compareByDescending<Candidate> { it.synced }.thenBy { if (durationSec > 0 && it.durationSec > 0) Math.abs(it.durationSec - durationSec) else 99 })
+    }
 }

@@ -275,3 +275,7 @@ Search tab → **Import**: paste a Spotify or YouTube / YouTube Music playlist o
 The sleep timer dialog can now stop at **the end of this song, this album or the queue** (album = the last song before the album name changes; queue = the last song in the current play order, shuffle included), or **at a time of day** (a time picker; if the time has passed it means tomorrow). Minute presets and +5 / +15 are unchanged, and the fade-out still applies. The Now Playing label shows what the timer is waiting for.
 
 **Input gain** now goes up to **+24 dB** (was +12) in both the effects panel and Now Playing, so quiet recordings can be boosted well past 100%. Turn the output stage to *limiter* (Effects → Output) to keep boosted peaks from clipping.
+
+## Update 35: better lyrics
+
+In the lyrics view, **Other…** (or **Choose…** when a song has none) searches **LRCLIB and KuGou** and lists every match with its artist, source, length and whether it is timed; tap one to use it. KuGou helps a lot with Asian-language and less common songs. **Edit** (or **Write**) opens the lyrics as text so you can fix lines or paste your own, plain or LRC with `[mm:ss.xx]` stamps; saving an empty box removes them. Edited and chosen lyrics are saved the same way as downloaded ones (a `.lrc` next to the song, or in the app's storage). The old Re-download button is replaced by Other…, which gives you the choice.
