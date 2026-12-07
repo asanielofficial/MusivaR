@@ -86,6 +86,9 @@ abstract class PlaylistDao {
     @Query("SELECT * FROM playlists")
     abstract suspend fun allPlaylists(): List<PlaylistEntity>
 
+    @Query("SELECT * FROM playlist_items")
+    abstract fun observeAllItems(): Flow<List<PlaylistItemEntity>>
+
     @Query("SELECT * FROM playlist_items WHERE playlistId = :id ORDER BY position")
     abstract fun observeItems(id: Long): Flow<List<PlaylistItemEntity>>
 

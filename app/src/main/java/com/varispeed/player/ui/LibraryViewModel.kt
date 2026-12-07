@@ -10,6 +10,7 @@ import com.varispeed.player.data.MediaStoreLoader
 import com.varispeed.player.data.PlaylistEntity
 import com.varispeed.player.data.PlaylistIo
 import com.varispeed.player.data.Song
+import androidx.compose.runtime.snapshotFlow
 import com.varispeed.player.data.statsKeyOf
 import com.varispeed.player.data.StatsEntity
 import com.varispeed.player.data.StatsKeys
@@ -45,11 +46,16 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         db.playlistDao().observePlaylists()
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** Every playlist's song paths, for sorting playlists by size and length. */
+    val playlistPaths: StateFlow<Map<Long, List<String>>> =
+        db.playlistDao().observeAllItems().map { all -> all.groupBy { it.playlistId }.mapValues { e -> e.value.map { it.path } } }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
     private val byPath: StateFlow<Map<String, Song>> =
-        combine(songs, getApplication<Application>().app.onlineLibrary.changes) { list, _ ->
+        combine(songs, getApplication<Application>().app.onlineLibrary.changes, snapshotFlow { getApplication<Application>().app.settings.offlineMode }) { list, _, offline ->
             val m = HashMap<String, Song>(list.size + 64)
             list.forEach { m[it.path] = it }
-            getApplication<Application>().app.onlineLibrary.tracks.toList().forEach { t -> m["ytm:${t.id}"] = t.toSong() }
+            if (!offline) getApplication<Application>().app.onlineLibrary.tracks.toList().forEach { t -> m["ytm:${t.id}"] = t.toSong() }
             m as Map<String, Song>
         }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 

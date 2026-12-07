@@ -21,6 +21,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import com.varispeed.player.data.statsKeyOf
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
@@ -50,7 +53,11 @@ private fun fmt(sec: Int) = if (sec <= 0) "" else "%d:%02d".format(sec / 60, sec
 private fun RowButtons(
     onPlay: () -> Unit, saved: Boolean, onAdd: (() -> Unit)?, onDownload: () -> Unit, downloaded: Boolean = false,
     onNext: (() -> Unit)? = null, onQueue: (() -> Unit)? = null,
+    fav: Boolean? = null, onFav: (() -> Unit)? = null,
 ) {
+    if (fav != null && onFav != null) IconButton(onClick = onFav, modifier = Modifier.size(40.dp)) {
+        Icon(if (fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, if (fav) "Remove from favorites" else "Add to favorites")
+    }
     if (onNext != null && onQueue != null) {
         var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
         Box {
@@ -92,6 +99,7 @@ private fun Modifier.clickableRow(onClick: () -> Unit) = this.then(Modifier.clic
 fun OnlineSearchTab(search: OnlineSearch) {
     val ctx = LocalContext.current
     val lib = ctx.app.onlineLibrary
+    val favs = ctx.app.favorites
     val detail = search.detail
     BackHandler(enabled = detail != null) { search.closeDetail() }
 
@@ -124,6 +132,7 @@ fun OnlineSearchTab(search: OnlineSearch) {
                                 onPlay = { search.playEntry(detail.entries, i) }, saved = t != null, onAdd = { search.addEntry(e) },
                                 onDownload = { search.downloadEntry(e) }, downloaded = t?.localPath != null,
                                 onNext = { search.queueEntry(e, true) }, onQueue = { search.queueEntry(e, false) },
+                                fav = t?.let { favs.isFav(statsKeyOf(it.title, it.artist)) }, onFav = t?.let { x -> { favs.toggle(statsKeyOf(x.title, x.artist)) } },
                             )
                         }
                     }
@@ -187,6 +196,7 @@ fun OnlineSearchTab(search: OnlineSearch) {
                             onPlay = { search.playSaved(shown, i) }, saved = true, onAdd = null,
                             onDownload = { search.downloadSaved(t) }, downloaded = t.localPath != null,
                             onNext = { search.queueSaved(t, true) }, onQueue = { search.queueSaved(t, false) },
+                            fav = favs.isFav(statsKeyOf(t.title, t.artist)), onFav = { favs.toggle(statsKeyOf(t.title, t.artist)) },
                         )
                         IconButton(onClick = { lib.remove(t.id) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Close, "Remove") }
                     }
@@ -227,6 +237,7 @@ fun OnlineSearchTab(search: OnlineSearch) {
                                 saved = t != null, onAdd = { search.addEntry(e) }, onDownload = { search.downloadEntry(e) },
                                 downloaded = t?.localPath != null,
                                 onNext = { search.queueEntry(e, true) }, onQueue = { search.queueEntry(e, false) },
+                                fav = t?.let { favs.isFav(statsKeyOf(it.title, it.artist)) }, onFav = t?.let { x -> { favs.toggle(statsKeyOf(x.title, x.artist)) } },
                             )
                         }
                     }

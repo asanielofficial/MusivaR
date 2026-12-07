@@ -82,7 +82,7 @@ fun SettingsScreen(
                         1 -> PlaybackTab()
                         2 -> EffectsTab()
                         3 -> LibraryTab(songCount, onRescan)
-                        4 -> DownloadsTab()
+                        4 -> if (LocalContext.current.app.settings.offlineMode) Text("Offline mode is on, so downloading is switched off. Turn it off under Library → Offline mode.", style = MaterialTheme.typography.bodyMedium) else DownloadsTab()
                         5 -> BackupTab(onExport, onImport)
                         else -> AboutTab()
                     }
@@ -190,6 +190,12 @@ private fun PlaybackTab() {
 private fun LibraryTab(songCount: Int, onRescan: () -> Unit) {
     val ctx = LocalContext.current
     val appSettings = ctx.app.settings
+    Section("Offline mode") {
+        ToggleRow(
+            "Offline mode", appSettings.offlineMode, { appSettings.offlineMode = it },
+            "Hides everything that needs the internet: saved online songs (they stay saved and come back when you turn this off), the Search tab, the download button and the lyrics download buttons. Your own files are not affected.",
+        )
+    }
     Section("Artist tags") {
         AppTextField(appSettings.artistSeparators, { appSettings.artistSeparators = it }, "Characters that separate artists")
         Text(

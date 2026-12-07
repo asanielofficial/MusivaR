@@ -99,7 +99,7 @@ fun LyricsView(ui: PlayerUi, modifier: Modifier = Modifier) {
         if (path.isEmpty()) return@LaunchedEffect
         lyrics = withContext(Dispatchers.IO) { LyricsStore.load(ctx, path) }
         loaded = true
-        if (lyrics == null && settings.lyricsAuto) fetch()
+        if (lyrics == null && settings.lyricsAuto && !settings.offlineMode) fetch()
     }
 
     Column(modifier.fillMaxSize()) {
@@ -117,8 +117,8 @@ fun LyricsView(ui: PlayerUi, modifier: Modifier = Modifier) {
                         )
                         message?.let { Text(it, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center) }
                         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            AppButton(onClick = { fetch() }, tonal = true) { Text("Download") }
-                            AppButton(onClick = { openPicker() }) { Text("Choose…") }
+                            if (!settings.offlineMode) AppButton(onClick = { fetch() }, tonal = true) { Text("Download") }
+                            if (!settings.offlineMode) AppButton(onClick = { openPicker() }) { Text("Choose…") }
                             AppButton(onClick = { showEdit = true }) { Text("Write") }
                         }
                     }
@@ -155,7 +155,7 @@ fun LyricsView(ui: PlayerUi, modifier: Modifier = Modifier) {
                 Text("Not timed", style = MaterialTheme.typography.bodySmall)
             }
             androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-            AppButton(onClick = { openPicker() }) { Text("Other…") }
+            if (!settings.offlineMode) AppButton(onClick = { openPicker() }) { Text("Other…") }
             AppButton(onClick = { showEdit = true }) { Text("Edit") }
             AppButton(onClick = {
                 LyricsStore.delete(ctx, path)

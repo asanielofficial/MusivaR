@@ -47,7 +47,7 @@ fun commonRoot(songs: List<Song>): String {
     return parts.joinToString("/")
 }
 
-private data class FolderRowData(val path: String, val label: String, val songCount: Int)
+private data class FolderRowData(val path: String, val label: String, val songCount: Int, val songs: List<Song> = emptyList())
 
 /** Folder tree: subfolders first, then the songs that sit directly in the current folder. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -65,42 +65,44 @@ fun FoldersTab(
 ) {
     val cur = if (current.isNotEmpty() && (current == root || current.startsWith("$root/"))) current else root
     val tokens = queryTokens(query)
+    val sortH = rememberSort("folders", Sort(SortField.Path, true))
+    val sort = sortH.value
 
-    val data = remember(songs, cur, query) {
+    val data = remember(songs, cur, query, sort, stats) {
         val prefix = "$cur/"
         val under = ArrayList<Song>()
         val direct = ArrayList<Song>()
-        val subCounts = HashMap<String, Int>() // immediate child folder name -> songs below it
+        val subSongs = HashMap<String, MutableList<Song>>() // immediate child folder name -> songs below it
         for (s in songs) {
             if (s.folder == cur) { under.add(s); direct.add(s) }
             else if (s.folder.startsWith(prefix)) {
                 under.add(s)
                 val name = s.folder.substring(prefix.length).substringBefore('/')
-                subCounts[name] = (subCounts[name] ?: 0) + 1
+                subSongs.getOrPut(name) { ArrayList() }.add(s)
             }
         }
-        val byPath = compareBy<Song> { it.path.lowercase() }
+        fun sortedFolders(l: List<FolderRowData>) = sortByGroup(l, sort, { it.label }, { it.songs }, stats)
         if (tokens.isEmpty()) {
-            val folders = subCounts.entries.sortedBy { it.key.lowercase() }
-                .map { FolderRowData("$cur/${it.key}", it.key, it.value) }
-            Triple(folders, direct.sortedWith(byPath), under.sortedWith(byPath))
+            val folders = sortedFolders(subSongs.entries.map { FolderRowData("$cur/${it.key}", it.key, it.value.size, it.value) })
+            Triple(folders, sortSongs(direct, sort, stats), sortSongs(under, sort, stats))
         } else {
             // Searching: any folder below here whose name matches, and any song below here that matches.
-            val dirCounts = HashMap<String, Int>()
+            val dirSongs = HashMap<String, MutableList<Song>>()
             for (s in under) {
                 var d = s.folder
                 while (d.length > cur.length) {
-                    dirCounts[d] = (dirCounts[d] ?: 0) + 1
+                    dirSongs.getOrPut(d) { ArrayList() }.add(s)
                     d = d.substringBeforeLast('/', cur)
                     if (d == s.folder) break
                 }
             }
-            val folders = dirCounts.entries
-                .filter { matchesAll(normalizeForSearch(it.key.substringAfterLast('/')), tokens) }
-                .sortedBy { it.key.lowercase() }
-                .map { FolderRowData(it.key, it.key.removePrefix(prefix), it.value) }
-            val hits = under.filter { matchesAll(it.searchKey, tokens) }.sortedWith(byPath)
-            Triple(folders, hits, under.sortedWith(byPath))
+            val folders = sortedFolders(
+                dirSongs.entries
+                    .filter { matchesAll(normalizeForSearch(it.key.substringAfterLast('/')), tokens) }
+                    .map { FolderRowData(it.key, it.key.removePrefix(prefix), it.value.size, it.value) },
+            )
+            val hits = sortSongs(under.filter { matchesAll(it.searchKey, tokens) }, sort, stats)
+            Triple(folders, hits, sortSongs(under, sort, stats))
         }
     }
     val (folders, shown, everything) = data
@@ -108,7 +110,10 @@ fun FoldersTab(
 
     Column(Modifier.fillMaxSize()) {
         Breadcrumb(root, cur, onOpen)
-        SearchField(query, onQuery, "Search in this folder", Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            SearchField(query, onQuery, "Search in this folder", Modifier.weight(1f))
+            SortButton(sort, FOLDER_FIELDS, Modifier.padding(start = 8.dp)) { sortH.set(it) }
+        }
         if (everything.isNotEmpty()) {
             Row(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppButton(onClick = { playList(everything, 0) }) { Text("Play all ${everything.size}") }
@@ -117,7 +122,7 @@ fun FoldersTab(
         }
         if (folders.isEmpty() && shown.isEmpty()) NoMatches() else {
             SongList(
-                shown, stats, actions, Modifier.weight(1f), resetKey = cur to query,
+                shown, stats, actions, Modifier.weight(1f), resetKey = Triple(cur, query, sort),
                 onPlay = { playList(shown, it) },
                 headerContent = {
                     items(folders, key = { "d" + it.path }) { f ->

@@ -26,6 +26,8 @@ data class OnlineTrack(
     val localPath: String? = null,
     /** Name of the import it came from (a playlist title), or empty. */
     val group: String = "",
+    /** When it was saved, in epoch milliseconds (0 for songs saved before this was recorded). */
+    val addedAt: Long = 0L,
 ) {
     val watchUrl: String get() = "https://music.youtube.com/watch?v=$id"
 
@@ -50,8 +52,9 @@ data class OnlineTrack(
 
     /** This track as a library entry, so playlists and the Songs tab can list it. */
     fun toSong(): com.varispeed.player.data.Song = com.varispeed.player.data.Song(
-        id = -(kotlin.math.abs(id.hashCode().toLong()) + 1), path = "ytm:$id", title = title, artist = artist, album = album, albumId = -1L,
-        durationMs = durationSec * 1000L, folder = "", trackNo = trackNo, dateAdded = 0L, year = year.take(4).toIntOrNull() ?: 0,
+        id = -(kotlin.math.abs(id.hashCode().toLong()) + 1), path = "ytm:$id", title = title, artist = artist, album = album,
+        albumId = -(kotlin.math.abs("${album.lowercase()}|${artist.lowercase()}".hashCode().toLong()) + 2),
+        durationMs = durationSec * 1000L, folder = "", trackNo = trackNo, dateAdded = addedAt / 1000, year = year.take(4).toIntOrNull() ?: 0,
     )
 
     /** For the download pipeline: a track whose YouTube address is already known. */
@@ -62,12 +65,12 @@ data class OnlineTrack(
     }
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("title", title).put("artist", artist).put("album", album)
-        .put("dur", durationSec).put("thumb", thumb).put("year", year).put("no", trackNo).put("local", localPath ?: JSONObject.NULL).put("group", group)
+        .put("dur", durationSec).put("thumb", thumb).put("year", year).put("no", trackNo).put("local", localPath ?: JSONObject.NULL).put("group", group).put("at", addedAt)
 
     companion object {
         fun fromJson(o: JSONObject) = OnlineTrack(
             o.optString("id"), o.optString("title"), o.optString("artist"), o.optString("album"), o.optInt("dur"),
-            o.optString("thumb"), o.optString("year"), o.optInt("no"), if (o.isNull("local")) null else o.optString("local"), o.optString("group"),
+            o.optString("thumb"), o.optString("year"), o.optInt("no"), if (o.isNull("local")) null else o.optString("local"), o.optString("group"), o.optLong("at"),
         )
     }
 }
@@ -103,7 +106,8 @@ class OnlineLibrary(ctx: Context) {
 
     fun add(list: List<OnlineTrack>): Int {
         var n = 0
-        for (t in list) if (!contains(t.id)) { tracks.add(0, t); n++ }
+        val now = System.currentTimeMillis()
+        for (t in list) if (!contains(t.id)) { tracks.add(0, if (t.addedAt > 0) t else t.copy(addedAt = now)); n++ }
         if (n > 0) save()
         return n
     }

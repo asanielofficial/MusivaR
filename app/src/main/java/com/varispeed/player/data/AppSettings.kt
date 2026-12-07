@@ -36,7 +36,14 @@ private class PrefString(private val prefs: SharedPreferences, private val key: 
 }
 
 /** User options. Every property is Compose state and is saved the moment it changes. */
-class AppSettings(prefs: SharedPreferences) {
+class AppSettings(private val prefs: SharedPreferences) {
+    /** Hides everything that needs the internet: saved online songs, the Search tab, download and lyrics-download buttons. */
+    var offlineMode by PrefBool(prefs, "s_offline", false)
+
+    /** Remembered sort for a tab as "Field:1" (ascending) or "Field:0". */
+    fun sortPref(tab: String): String? = prefs.getString("sort_$tab", null)
+    fun setSortPref(tab: String, value: String) { prefs.edit().putString("sort_$tab", value).apply() }
+
     /** Album art in song / album / artist lists. */
     var showArt by PrefBool(prefs, "s_art", true)
 

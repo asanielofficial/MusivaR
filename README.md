@@ -307,3 +307,11 @@ In the queue: **Undo** appears for a few seconds after you remove songs (one son
 **Why this song?** (Now Playing ⋮ menu, and each row's menu in the queue) lists plain facts about a song: its place in the queue and whether shuffle put it there, whether it follows the previous song in album order or shares an artist, how often and how recently you played it, whether you usually play it at this time of day, how often you skipped it, and whether it is a favourite or blocked.
 
 **Swipe to remove:** swipe a queue row sideways far enough and it is removed (with Undo). **Swipe to skip:** swipe the cover (or lyrics) in Now Playing left for next and right for previous; turn it off under Settings → Now Playing → Swipe to skip.
+
+## Update 42: sorting everywhere, online songs in the library, offline mode
+
+**Sorting:** Songs, Albums, Artists, Genres, Folders and Playlists each have a sort button beside the search box. Pick a field (date added, length, artist, album, year, most / last played, number of songs, file size, format... only the ones that make sense for that tab) and tap the active field again to flip ascending / descending. Each tab remembers its own choice. Unknown values (a missing year, say) always go last, and the A–Z strip only shows when the list really runs A to Z. Album, artist, genre and smart-list pages (such as Favorites) have a **Sort** button too, with "Default order" to go back; playlists keep the order you gave them.
+
+**Online songs in the library:** songs saved from the Search tab and not downloaded now appear in Songs, Albums, Artists, Genres, Favorites and playlists, not only in Songs. In **Folders** they sit under a virtual **Online music** folder with a subfolder per artist (nothing is created on your storage). The Search tab's rows have a heart to favourite saved songs, and Saved songs now remember the date they were saved (older ones have no date and sort last by date).
+
+**Offline mode** (Settings → Library): hides saved online songs, the Search tab, the download button, the download settings and the lyrics download buttons. Nothing is deleted; turn it off and they come back. The Search tab icon is now a globe.

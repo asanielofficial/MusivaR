@@ -40,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Delete
@@ -97,12 +98,6 @@ import com.varispeed.player.tags.TagEdit
 import com.varispeed.player.data.StatsEntity
 import kotlinx.coroutines.launch
 
-enum class SortMode(val label: String) {
-    Title("Title"), Artist("Artist"), Album("Album"),
-    Year("Year (newest)"), YearOld("Year (oldest)"),
-    Added("Recently added"), MostPlayed("Most played"), LastPlayed("Last played"),
-}
-
 enum class Kind { Album, Artist, Genre, Folder, Playlist, Smart }
 
 data class Detail(val kind: Kind, val key: String, val title: String)
@@ -134,7 +129,7 @@ private val NAV = listOf(
     NavItem("Genres", Icons.Filled.Category),
     NavItem("Folders", Icons.Filled.Folder),
     NavItem("Playlists", Icons.AutoMirrored.Filled.QueueMusic),
-    NavItem("Search", Icons.Filled.Search),
+    NavItem("Search", Icons.Filled.Language),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -147,7 +142,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
     val themeStore = ctx.app.themeStore
     val luna = LocalLuna.current
 
-    val songs by vm.songs.collectAsState()
+    val localSongs by vm.songs.collectAsState()
     val loading by vm.loading.collectAsState()
     val stats by vm.stats.collectAsState()
     val favoriteKeys = LocalContext.current.app.favorites.keys
@@ -159,7 +154,23 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
         if (songs.isNotEmpty() && settings.resumeQueue) queueStore.restore(songs)
     }
 
-    var tab by rememberSaveable { mutableIntStateOf(settings.startTab.coerceIn(0, NAV.size - 1)) }
+    val offline = settings.offlineMode
+    val nav = if (offline) NAV.dropLast(1) else NAV
+    // Saved online songs are part of the library; in the folder tree they sit under a virtual "Online music" folder, one subfolder per artist.
+    val folderRoot = remember(localSongs) { commonRoot(localSongs) }
+    val onlineTracks = ctx.app.onlineLibrary.tracks.toList()
+    val songs = remember(localSongs, onlineTracks, offline, folderRoot) {
+        if (offline) localSongs
+        else {
+            val extra = onlineTracks.filter { it.localPath == null }.map { t ->
+                val s = t.toSong()
+                s.copy(folder = "$folderRoot/Online music/" + s.artist.ifBlank { "Unknown artist" }.replace('/', '-'))
+            }
+            if (extra.isEmpty()) localSongs else localSongs + extra
+        }
+    }
+    var tab by rememberSaveable { mutableIntStateOf(settings.startTab.coerceIn(0, nav.size - 1)) }
+    LaunchedEffect(offline) { if (offline && tab >= nav.size) tab = 0 }
     var stack by remember { mutableStateOf(listOf<Detail>()) }
     var showPlayer by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
@@ -173,7 +184,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
     val downloads = ctx.app.downloads
     // A saved download or a link shared into the app.
     LaunchedEffect(downloads.libraryVersion) { if (downloads.libraryVersion > 0) vm.refresh() }
-    LaunchedEffect(downloads.pendingUrl) { if (downloads.pendingUrl != null) showDownloads = true }
+    LaunchedEffect(downloads.pendingUrl, offline) { if (downloads.pendingUrl != null && !offline) showDownloads = true }
     // One search box per tab; each keeps its text when you switch tabs.
     var albumQuery by rememberSaveable { mutableStateOf("") }
     var artistQuery by rememberSaveable { mutableStateOf("") }
@@ -181,7 +192,6 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
     var folderQuery by rememberSaveable { mutableStateOf("") }
     var playlistQuery by rememberSaveable { mutableStateOf("") }
     var folderCur by rememberSaveable { mutableStateOf("") }
-    val folderRoot = remember(songs) { commonRoot(songs) }
     // With the keyboard open, hide the player/tab bar so the list gets the room and nothing floats over the keys.
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
@@ -208,7 +218,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
             "now" -> { if (player.mediaItemCount > 0) showPlayer = true; ctx.app.pendingLaunch = null }
             else -> if (songs.isNotEmpty()) {
                 val list = when (launch) {
-                    "shuffle" -> songs
+                    "shuffle" -> songs.filter { !it.isOnline }
                     "daily" -> smartList(SmartKind.DailyMix, songs, stats, favoriteKeys)
                     "favorites" -> songs.filter { it.statsKey in favoriteKeys }
                     else -> emptyList()
@@ -257,7 +267,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                     TopAppBar(
                         title = { Text("MusivaR", style = titleTextStyle()) },
                         actions = {
-                            TitleIconButton(onClick = { showDownloads = true }) { Icon(Icons.Filled.Download, "Download music") }
+                            if (!offline) TitleIconButton(onClick = { showDownloads = true }) { Icon(Icons.Filled.Download, "Download music") }
                             TitleIconButton(onClick = { showSettings = true }) { Icon(Icons.Filled.Settings, "Settings") }
                         },
                         colors = if (luna.enabled) {
@@ -276,10 +286,10 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                     if (!imeVisible) Column {
                         if (settings.showMiniPlayer) MiniPlayer(ui) { showPlayer = true }
                         if (luna.enabled) {
-                            LunaTabBar(NAV.map { it.label }, NAV.map { it.icon }, tab, themeStore.theme.tabLabels) { i -> tab = i; stack = emptyList() }
+                            LunaTabBar(nav.map { it.label }, nav.map { it.icon }, tab, themeStore.theme.tabLabels) { i -> tab = i; stack = emptyList() }
                         } else {
                             NavigationBar {
-                                NAV.forEachIndexed { i, item ->
+                                nav.forEachIndexed { i, item ->
                                     NavigationBarItem(
                                         selected = tab == i,
                                         onClick = { tab = i; stack = emptyList() },
@@ -301,7 +311,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                         .padding(if (luna.enabled) 2.dp else 0.dp),
                 ) {
                     when {
-                        tab == 6 -> OnlineSearchTab(ctx.app.onlineSearch)
+                        tab == 6 && !offline -> OnlineSearchTab(ctx.app.onlineSearch)
 
                         !hasPermission -> Column(
                             Modifier.fillMaxSize().padding(24.dp),
@@ -323,15 +333,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { AppSpinner() }
 
                         else -> when (tab) {
-                            0 -> {
-                                val lib = LocalContext.current.app.onlineLibrary
-                                val online = lib.tracks.toList()
-                                val all = remember(songs, online) {
-                                    val extra = online.filter { it.localPath == null }.map { it.toSong() }
-                                    if (extra.isEmpty()) songs else songs + extra
-                                }
-                                SongsTab(all, stats, actions, playList)
-                            }
+                            0 -> SongsTab(songs, stats, actions, playList)
                             1 -> GroupList(
                                 remember(songs) {
                                     songs.groupBy { it.albumId }.map { (id, l) ->
@@ -345,6 +347,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                                     }.sortedBy { it.sortKey }
                                 },
                                 query = albumQuery, onQuery = { albumQuery = it }, noun = "albums", actions = actions, playList = playList,
+                                tab = "albums", fields = ALBUM_FIELDS, stats = stats,
                             ) { g -> stack = stack + Detail(Kind.Album, g.key, g.title) }
 
                             2 -> GroupList(
@@ -353,6 +356,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                                         .sortedBy { it.title.lowercase() }
                                 },
                                 query = artistQuery, onQuery = { artistQuery = it }, noun = "artists", actions = actions, playList = playList,
+                                tab = "artists", fields = ARTIST_FIELDS, stats = stats,
                             ) { g -> stack = stack + Detail(Kind.Artist, g.key, g.title) }
 
                             3 -> GroupList(
@@ -362,6 +366,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                                     }.sortedWith(compareBy({ it.key.isEmpty() }, { it.title.lowercase() })) // unknown last
                                 },
                                 query = genreQuery, onQuery = { genreQuery = it }, noun = "genres", actions = actions, playList = playList,
+                                tab = "genres", fields = GENRE_FIELDS, stats = stats,
                             ) { g -> stack = stack + Detail(Kind.Genre, g.key, g.title) }
 
                             4 -> FoldersTab(
@@ -376,6 +381,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                                 onStats = { showStats = true },
                                 onArtistRank = { showArtistRank = true },
                                 songs = songs,
+                                playlistPaths = vm.playlistPaths.collectAsState().value, stats = stats,
                                 onMatchAll = { matchSongs = it },
                             ) { p -> stack = stack + Detail(Kind.Playlist, p.id.toString(), p.name) }
                         }
@@ -488,42 +494,26 @@ private fun SongsTab(
     playList: (List<Song>, Int) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    var sortName by rememberSaveable { mutableStateOf(SortMode.Title.name) }
-    val sort = SortMode.valueOf(sortName)
-    var sortMenu by remember { mutableStateOf(false) }
+    val sortH = rememberSort("songs", Sort(SortField.Title, true))
+    val sort = sortH.value
 
     val shown = remember(songs, query, sort, stats) {
         val tokens = queryTokens(query)
         val filtered = if (tokens.isEmpty()) songs else songs.filter { matchesAll(it.searchKey, tokens) }
-        when (sort) {
-            SortMode.Title -> filtered.sortedBy { it.title.lowercase() }
-            SortMode.Artist -> filtered.sortedWith(compareBy({ it.artist.lowercase() }, { it.album.lowercase() }, { it.trackNo }))
-            SortMode.Album -> filtered.sortedWith(compareBy({ it.album.lowercase() }, { it.trackNo }))
-            SortMode.Year -> filtered.sortedWith(compareBy<Song>({ it.year == 0 }, { -it.year }, { it.album.lowercase() }, { it.disc }, { it.trackNo }))
-            SortMode.YearOld -> filtered.sortedWith(compareBy<Song>({ it.year == 0 }, { it.year }, { it.album.lowercase() }, { it.disc }, { it.trackNo }))
-            SortMode.Added -> filtered.sortedByDescending { it.dateAdded }
-            SortMode.MostPlayed -> filtered.sortedByDescending { stats[it.statsKey]?.playCount ?: 0 }
-            SortMode.LastPlayed -> filtered.sortedByDescending { stats[it.statsKey]?.lastPlayed ?: 0L }
-        }
+        sortSongs(filtered, sort, stats)
     }
-    val indexKey: ((Song) -> String)? = when (sort) {
-        SortMode.Title -> Song::title
-        SortMode.Artist -> Song::artist
-        SortMode.Album -> Song::album
+    // The A-Z strip only fits a list that runs A to Z.
+    val indexKey: ((Song) -> String)? = if (!sort.asc) null else when (sort.field) {
+        SortField.Title -> Song::title
+        SortField.Artist -> Song::artist
+        SortField.Album -> Song::album
         else -> null
     }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             SearchField(query, { query = it }, "Search ${songs.size} songs", Modifier.weight(1f))
-            Box {
-                AppButton(onClick = { sortMenu = true }, Modifier.padding(start = 8.dp)) { Text(sort.label) }
-                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                    SortMode.entries.forEach { m ->
-                        DropdownMenuItem(text = { Text(m.label) }, onClick = { sortName = m.name; sortMenu = false })
-                    }
-                }
-            }
+            SortButton(sort, SONG_FIELDS, Modifier.padding(start = 8.dp)) { sortH.set(it) }
         }
         SongList(
             shown, stats, actions, Modifier.weight(1f), indexKey = indexKey,
@@ -541,26 +531,36 @@ private fun GroupList(
     noun: String,
     actions: SongActions,
     playList: (List<Song>, Int) -> Unit,
+    tab: String,
+    fields: List<SortField>,
+    stats: Map<String, StatsEntity>,
     onClick: (Group) -> Unit,
 ) {
+    val sortH = rememberSort(tab, Sort(SortField.Name, true))
+    val sort = sortH.value
     var picked by remember(all) { mutableStateOf(setOf<String>()) }
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val showArt = LocalContext.current.app.settings.showArt
     val settingsArt = LocalContext.current.app.settings.artSize
-    val groups = remember(all, query) {
+    val groups = remember(all, query, sort, stats) {
         val tokens = queryTokens(query)
-        if (tokens.isEmpty()) all else all.filter { matchesAll(it.searchKey, tokens) }
+        val f = if (tokens.isEmpty()) all else all.filter { matchesAll(it.searchKey, tokens) }
+        sortByGroup(f, sort, { it.sortKey }, { it.songs }, stats)
     }
-    val firstIndex = remember(groups) { buildLetterIndex(groups.map { it.sortKey }) }
+    val byName = sort.field == SortField.Name && sort.asc
+    val firstIndex = remember(groups, byName) { if (byName) buildLetterIndex(groups.map { it.sortKey }) else emptyMap() }
     LaunchedEffect(query) { state.scrollToItem(0) }
     Column(Modifier.fillMaxSize()) {
-        SearchField(query, onQuery, "Search ${all.size} $noun", Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            SearchField(query, onQuery, "Search ${all.size} $noun", Modifier.weight(1f))
+            SortButton(sort, fields, Modifier.padding(start = 8.dp)) { sortH.set(it) }
+        }
         if (groups.isEmpty()) NoMatches()
         Box(Modifier.weight(1f)) {
         LazyColumn(
             Modifier.fillMaxSize(), state = state,
-            contentPadding = PaddingValues(end = if (groups.size > 40) 22.dp else 0.dp),
+            contentPadding = PaddingValues(end = if (groups.size > 40 && byName) 22.dp else 0.dp),
         ) {
             items(groups, key = { it.key }) { g ->
                 ListItem(
@@ -577,7 +577,7 @@ private fun GroupList(
                 )
             }
         }
-        if (groups.size > 40) {
+        if (groups.size > 40 && byName) {
             AlphaIndex(firstIndex, Modifier.fillMaxSize()) { idx -> scope.launch { state.scrollToItem(idx) } }
         }
         if (picked.isNotEmpty()) {
@@ -604,16 +604,26 @@ private fun PlaylistsTab(
     onStats: () -> Unit,
     onArtistRank: () -> Unit,
     songs: List<Song>,
+    playlistPaths: Map<Long, List<String>>,
+    stats: Map<String, StatsEntity>,
     onMatchAll: (List<Song>) -> Unit,
     onOpen: (PlaylistEntity) -> Unit,
 ) {
+    val sortH = rememberSort("playlists", Sort(SortField.Name, true))
+    val sort = sortH.value
     var sub by rememberSaveable { mutableIntStateOf(0) } // 0 Playlists, 1 Stats, 2 Tidy
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<PlaylistEntity?>(null) }
     var exporting by remember { mutableStateOf<PlaylistEntity?>(null) }
     val tokens = queryTokens(query)
-    val playlists = remember(all, query) {
-        if (tokens.isEmpty()) all else all.filter { matchesAll(normalizeForSearch(it.name), tokens) }
+    val playlists = remember(all, query, sort, playlistPaths, songs, stats) {
+        val f = if (tokens.isEmpty()) all else all.filter { matchesAll(normalizeForSearch(it.name), tokens) }
+        val byPath = songs.associateBy { it.path }
+        val of = HashMap<Long, List<Song>>()
+        f.forEach { p -> of[p.id] = playlistPaths[p.id].orEmpty().mapNotNull { byPath[it] } }
+        // "Date created" is the order playlists were made in (their id); the other fields come from the songs inside.
+        if (sort.field == SortField.Created) (if (sort.asc) f.sortedBy { it.id } else f.sortedByDescending { it.id })
+        else sortByGroup(f, sort, { it.name }, { of[it.id].orEmpty() }, stats)
     }
     val statKinds = setOf(SmartKind.MostPlayed, SmartKind.RecentlyPlayed, SmartKind.NeverPlayed)
     fun smartIn(group: List<SmartKind>) =
@@ -637,6 +647,7 @@ private fun PlaylistsTab(
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             SearchField(query, onQuery, when (sub) { 0 -> "Search playlists"; 1 -> "Search stats"; else -> "Search tidy lists" }, Modifier.weight(1f))
+            if (sub == 0) SortButton(sort, PLAYLIST_FIELDS, Modifier.padding(start = 8.dp)) { sortH.set(it) }
             if (sub == 0) AppButton(onClick = { creating = true }, Modifier.padding(start = 8.dp)) { Text("+ New") }
         }
         AppTabs(listOf("Playlists", "Stats", "Tidy"), sub, { sub = it })
@@ -766,7 +777,12 @@ private fun DetailScreen(
         val tokens = queryTokens(query)
         if (tokens.isEmpty()) base.indices.toList() else base.indices.filter { matchesAll(base[it].searchKey, tokens) }
     }
-    val list = remember(base, shownIdx) { shownIdx.map { base[it] } }
+    var detailSort by remember(detail) { mutableStateOf<Sort?>(null) }
+    val ds = detailSort
+    val list = remember(base, shownIdx, ds, stats) {
+        val l = shownIdx.map { base[it] }
+        if (ds == null || detail.kind == Kind.Playlist) l else sortSongs(l, ds, stats)
+    }
     val removeAction: ((Int) -> Unit)? = removeFromBase?.let { r -> { i: Int -> r(shownIdx[i]) } }
 
     Column(Modifier.fillMaxSize()) {
@@ -788,10 +804,23 @@ private fun DetailScreen(
             }, Modifier.padding(end = 6.dp)) { Text("Shuffle") }
         }
         if (base.size > 8 || query.isNotEmpty()) {
-            SearchField(query, { query = it }, "Search in ${detail.title}", Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                SearchField(query, { query = it }, "Search in ${detail.title}", Modifier.weight(1f))
+                // A playlist keeps the order you gave it.
+                if (detail.kind != Kind.Playlist) SortButton(
+                    ds ?: Sort(SortField.Title, true), DETAIL_FIELDS, Modifier.padding(start = 8.dp),
+                    label = if (ds == null) "Sort" else null, onDefault = { detailSort = null },
+                ) { detailSort = it }
+            }
+        } else if (detail.kind != Kind.Playlist && base.size > 1) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.End) {
+                SortButton(
+                    ds ?: Sort(SortField.Title, true), DETAIL_FIELDS, label = if (ds == null) "Sort" else null, onDefault = { detailSort = null },
+                ) { detailSort = it }
+            }
         }
         if (list.isEmpty() && query.isNotEmpty()) NoMatches()
-        SongList(list, stats, actions, Modifier.weight(1f), resetKey = query, showPath = detail.kind == Kind.Smart && detail.key == SmartKind.Duplicates.name, onPlay = { i -> playList(list, i) }, onRemove = removeAction)
+        SongList(list, stats, actions, Modifier.weight(1f), resetKey = query to ds, showPath = detail.kind == Kind.Smart && detail.key == SmartKind.Duplicates.name, onPlay = { i -> playList(list, i) }, onRemove = removeAction)
     }
 }
 
