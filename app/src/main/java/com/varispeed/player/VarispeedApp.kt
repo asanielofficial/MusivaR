@@ -77,6 +77,8 @@ class VarispeedApp : Application() {
 
     val loudnessScanner: com.varispeed.player.playback.LoudnessScanner by lazy { com.varispeed.player.playback.LoudnessScanner(this, scope) }
 
+    val blockList: com.varispeed.player.data.BlockList by lazy { com.varispeed.player.data.BlockList(this) }
+
     val replayGain: com.varispeed.player.playback.ReplayGain by lazy { com.varispeed.player.playback.ReplayGain(player, effects, settings, loudnessScanner) }
 
     val volumeMixer: VolumeMixer by lazy { VolumeMixer(player) }
@@ -129,6 +131,13 @@ class VarispeedApp : Application() {
         super.onCreate()
         crossfader.start()
         replayGain.refresh()
+        player.addListener(object : androidx.media3.common.Player.Listener {
+            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                // Blocked songs are skipped when the queue reaches them (not when the queue was just replaced).
+                if (reason == androidx.media3.common.Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
+                if (blockList.isBlocked(mediaItem) && player.hasNextMediaItem()) player.seekToNextMediaItem()
+            }
+        })
         com.varispeed.player.ytdl.Stream.onResolved = { t -> android.os.Handler(android.os.Looper.getMainLooper()).post { runCatching { onlineLibrary.update(t) } } }
         widgetUpdater.start()
     }

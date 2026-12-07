@@ -231,6 +231,19 @@ private fun LibraryTab(songCount: Int, onRescan: () -> Unit) {
             style = MaterialTheme.typography.bodySmall,
         )
     }
+    Section("Blocked songs") {
+        val bl = LocalContext.current.app.blockList
+        if (bl.entries.isEmpty()) Text("No blocked songs. Use \"Never play this song\" in the queue menu to skip a song whenever it comes up.", style = MaterialTheme.typography.bodySmall)
+        else {
+            bl.entries.entries.sortedBy { it.value.lowercase() }.forEach { e ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(e.value, Modifier.weight(1f), maxLines = 2, style = MaterialTheme.typography.bodyMedium)
+                    AppButton(onClick = { bl.unblock(e.key) }, tonal = true) { Text("Allow") }
+                }
+            }
+            Text("Blocked songs are skipped when the queue reaches them, including if you press next or tap them. Allow brings them back.", style = MaterialTheme.typography.bodySmall)
+        }
+    }
     Section("Tag editing") {
         val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
         Text(

@@ -297,3 +297,7 @@ Songs you saved from the Search tab (and not yet downloaded) now appear in the *
 ## Update 39: ReplayGain scanning
 
 Effects → Volume levelling now has **Scan library**. It decodes your songs in the background and measures their loudness (EBU R128 / ITU BS.1770 integrated loudness, K-weighted and gated), then stores the gain needed to reach the ReplayGain reference of -18 LUFS, plus the sample peak. Tags in the file always win; scan results fill in songs that have none (the status line says when a song is levelled from a scan). Results are saved, so a later scan only does new songs. It takes roughly a second or two per song and keeps going while the app is open; **Stop scan** keeps what is done, **Clear scan** forgets everything. The scan does not write anything to your files.
+
+## Update 40: queue extras
+
+In the queue: **Undo** appears for a few seconds after you remove songs (one song, several, or Clear upcoming) and puts them back where they were. A song's ⋮ menu has **Select**; tap more rows to build a selection, then **Remove**, **Never play**, **All** or ✕. **Never play this song** blocks a song (matched by title + artist like play counts): it is taken out of the queue and skipped whenever the queue reaches it afterwards, even if you tap it or press next. Manage the list under **Settings → Blocked songs** (**Allow** brings a song back).

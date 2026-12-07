@@ -79,6 +79,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import com.varispeed.player.playback.PlaybackTracker
 import kotlinx.coroutines.delay
@@ -574,6 +575,18 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
             jumpTo = -1
         }
     }
+    // Removed songs can be brought back for a few seconds; rows can also be ticked to remove several at once.
+    var undo by remember { mutableStateOf<List<Pair<Int, MediaItem>>?>(null) }
+    var sel by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    val blockList = LocalContext.current.app.blockList
+    fun removeIdx(list: List<Int>) {
+        val idxs = list.distinct().filter { it in 0 until player.mediaItemCount }.sorted()
+        if (idxs.isEmpty()) return
+        undo = idxs.map { it to player.getMediaItemAt(it) }
+        idxs.reversed().forEach { player.removeMediaItem(it) }
+        sel = emptySet()
+    }
+    LaunchedEffect(undo) { if (undo != null) { kotlinx.coroutines.delay(8000); undo = null } }
     var headerMenu by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
     var showQueues by remember { mutableStateOf(false) }
@@ -601,7 +614,7 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
                             onClick = {
                                 headerMenu = false
                                 // Upcoming = everything after the current song in the order shown; remove from the end so indices stay valid.
-                                order.drop(curPos + 1).sortedDescending().forEach { player.removeMediaItem(it) }
+                                removeIdx(order.drop(curPos + 1))
                             },
                         )
                     }
@@ -675,7 +688,12 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
                                 )
                                 DropdownMenuItem(text = { Text("Move up") }, onClick = { menu = false; moveRow(pos, pos - 1) })
                                 DropdownMenuItem(text = { Text("Move down") }, onClick = { menu = false; moveRow(pos, pos + 1) })
-                                DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; player.removeMediaItem(idx) })
+                                DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; removeIdx(listOf(idx)) })
+                                DropdownMenuItem(text = { Text("Select") }, onClick = { menu = false; sel = sel + idx })
+                                DropdownMenuItem(
+                                    text = { Text("Never play this song") },
+                                    onClick = { menu = false; blockList.block(mi); removeIdx(listOf(idx)) },
+                                )
                             }
                         }
                     },
@@ -685,8 +703,30 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
                         .graphicsLayer { translationY = if (dragging) dragDy else animShift; alpha = if (dragging) 0.8f else 1f }
                         .zIndex(if (dragging) 1f else 0f)
                         // While searching, a tap shows the song in the full queue (without playing it); otherwise it plays.
-                        .clickable { if (filter.isNotBlank()) { jumpTo = pos; filter = "" } else player.seekTo(idx, 0L) },
+                        .background(if (idx in sel) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f) else androidx.compose.ui.graphics.Color.Transparent)
+                        .clickable {
+                            if (sel.isNotEmpty()) sel = if (idx in sel) sel - idx else sel + idx
+                            else if (filter.isNotBlank()) { jumpTo = pos; filter = "" } else player.seekTo(idx, 0L)
+                        },
                 )
+            }
+        }
+        if (sel.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("${sel.size} selected", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                AppButton(onClick = { removeIdx(sel.toList()) }) { Text("Remove") }
+                AppButton(onClick = { sel.forEach { blockList.block(player.getMediaItemAt(it)) }; removeIdx(sel.toList()) }, tonal = true) { Text("Never play") }
+                AppButton(onClick = { sel = items.indices.toSet() }, tonal = true) { Text("All") }
+                AppButton(onClick = { sel = emptySet() }, tonal = true) { Text("✕") }
+            }
+        }
+        undo?.let { u ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (u.size == 1) "Removed ${u[0].second.mediaMetadata.title ?: "song"}" else "Removed ${u.size} songs", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                AppButton(onClick = {
+                    u.forEach { (i, item) -> player.addMediaItem(i.coerceAtMost(player.mediaItemCount), item) }
+                    undo = null
+                }) { Text("Undo") }
             }
         }
     }
