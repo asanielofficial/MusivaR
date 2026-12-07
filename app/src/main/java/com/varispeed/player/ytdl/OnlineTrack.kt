@@ -48,6 +48,12 @@ data class OnlineTrack(
             .build()
     }
 
+    /** This track as a library entry, so playlists and the Songs tab can list it. */
+    fun toSong(): com.varispeed.player.data.Song = com.varispeed.player.data.Song(
+        id = -(kotlin.math.abs(id.hashCode().toLong()) + 1), path = "ytm:$id", title = title, artist = artist, album = album, albumId = -1L,
+        durationMs = durationSec * 1000L, folder = "", trackNo = trackNo, dateAdded = 0L, year = year.take(4).toIntOrNull() ?: 0,
+    )
+
     /** For the download pipeline: a track whose YouTube address is already known. */
     fun toSp(separator: Char): SpTrack {
         val cover = thumb.takeIf { it.isNotBlank() && !it.contains("ytimg.com") }.orEmpty() // real album art only; video thumbnails are not square
@@ -69,10 +75,14 @@ data class OnlineTrack(
 /** Songs added from the Search tab, kept on this device. */
 class OnlineLibrary(ctx: Context) {
     val tracks = mutableStateListOf<OnlineTrack>()
+
+    /** Bumped on every change, for code that watches the library as a flow. */
+    val changes = kotlinx.coroutines.flow.MutableStateFlow(0)
     private val file = File(ctx.filesDir, "online_library.json")
     private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     init {
+        current = this
         runCatching {
             val arr = JSONArray(file.readText())
             for (i in 0 until arr.length()) tracks.add(OnlineTrack.fromJson(arr.getJSONObject(i)))
@@ -81,6 +91,7 @@ class OnlineLibrary(ctx: Context) {
     }
 
     private fun save() {
+        changes.value++
         val arr = JSONArray()
         tracks.forEach { arr.put(it.toJson()) }
         val text = arr.toString()
@@ -121,5 +132,9 @@ class OnlineLibrary(ctx: Context) {
         if (i < 0) return
         tracks[i] = tracks[i].copy(localPath = path)
         save()
+    }
+
+    companion object {
+        @Volatile var current: OnlineLibrary? = null
     }
 }

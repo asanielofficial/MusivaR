@@ -60,7 +60,7 @@ object PlaylistIo {
     }
 
     fun write(resolver: ContentResolver, uri: Uri, songs: List<Song>) {
-        val text = M3u.write(songs.map { M3u.Entry(it.path, "${it.artist} - ${it.title}", (it.durationMs / 1000).toInt()) })
+        val text = M3u.write(songs.filter { !it.isOnline }.map { M3u.Entry(it.path, "${it.artist} - ${it.title}", (it.durationMs / 1000).toInt()) })
         resolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) } ?: error("Could not open the destination file")
     }
 }

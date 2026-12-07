@@ -285,3 +285,7 @@ In the lyrics view, **Other…** (or **Choose…** when a song has none) searche
 **Listening stats** now has a **Your 2026** section (pick another year with the chips once you have more than one): plays, different songs, how many were new to you, estimated listening time, song / artist / album of the year, busiest month and day, and your longest streak of consecutive days. It is built from the play history the app has logged, so it fills in from when day-by-day history began.
 
 The app now also remembers **skips**: moving to another song before the current one counted as played. **Most skipped** lists the songs you skip most; tap to play them. Skip history starts from this update and isn't part of backups yet.
+
+## Update 37: saved online songs in the Songs tab and playlists
+
+Songs you saved from the Search tab (and not yet downloaded) now appear in the **Songs** tab next to your files, with their cover, and have the usual ⋮ menu: play next, add to queue, **add to playlist**, favourite, select. Playlists can hold them, play them (streaming, or from the file once downloaded), and "Save queue as playlist" now keeps streamed songs too. Once a song is downloaded it is just a normal file in the library, and playlist entries for it keep working from the downloaded file. Not included: online songs don't appear in Albums / Artists / Folders, can't have their tags edited (download them first), and are left out of exported .m3u playlists.

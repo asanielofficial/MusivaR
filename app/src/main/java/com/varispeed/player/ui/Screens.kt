@@ -323,7 +323,15 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { AppSpinner() }
 
                         else -> when (tab) {
-                            0 -> SongsTab(songs, stats, actions, playList)
+                            0 -> {
+                                val lib = LocalContext.current.app.onlineLibrary
+                                val online = lib.tracks.toList()
+                                val all = remember(songs, online) {
+                                    val extra = online.filter { it.localPath == null }.map { it.toSong() }
+                                    if (extra.isEmpty()) songs else songs + extra
+                                }
+                                SongsTab(all, stats, actions, playList)
+                            }
                             1 -> GroupList(
                                 remember(songs) {
                                     songs.groupBy { it.albumId }.map { (id, l) ->
@@ -838,7 +846,7 @@ fun SongList(
                             if (showPath) Text(s.path, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
                         }
                     },
-                    leadingContent = if (settings.showArt) ({ ArtImage("alb${s.albumId}", s.uri, s.folder, settings.artSize.dp) }) else null,
+                    leadingContent = if (settings.showArt) ({ ArtImage(if (s.isOnline) "yt${s.path}" else "alb${s.albumId}", s.uri, s.folder, settings.artSize.dp) }) else null,
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (s.statsKey in favorites.keys) {
@@ -860,7 +868,7 @@ fun SongList(
                                         text = { Text(if (s.statsKey in favorites.keys) "Remove from favorites" else "Add to favorites") },
                                         onClick = { menu = false; favorites.toggle(s.statsKey) },
                                     )
-                                    DropdownMenuItem(text = { Text("Edit tags…") }, onClick = { menu = false; actions.editTags(s) })
+                                    if (!s.isOnline) DropdownMenuItem(text = { Text("Edit tags…") }, onClick = { menu = false; actions.editTags(s) })
                                     DropdownMenuItem(text = { Text("Select") }, onClick = { menu = false; selected = selected + i })
                                     if (onRemove != null) {
                                         DropdownMenuItem(text = { Text("Remove from playlist") }, onClick = { menu = false; onRemove(i) })
@@ -897,7 +905,7 @@ fun SongList(
                     favorites.setMany(chosen.map { it.statsKey }, !allFav)
                     selected = emptySet()
                 }, contentPadding = pad) { Text("♥", maxLines = 1) }
-                AppButton({ actions.batchTags(chosen); selected = emptySet() }, contentPadding = pad) { Text("Tags", maxLines = 1) }
+                AppButton({ actions.batchTags(chosen.filter { !it.isOnline }); selected = emptySet() }, contentPadding = pad) { Text("Tags", maxLines = 1) }
                 Spacer(Modifier.weight(1f))
                 AppButton({ selected = if (selected.size < songs.size) songs.indices.toSet() else emptySet() }, contentPadding = pad) { Text("All", maxLines = 1) }
                 AppButton({ selected = emptySet() }, tonal = true, contentPadding = pad) { Text("✕", maxLines = 1) }

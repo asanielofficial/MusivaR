@@ -46,8 +46,12 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val byPath: StateFlow<Map<String, Song>> =
-        songs.map { list -> list.associateBy { it.path } }
-            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+        combine(songs, getApplication<Application>().app.onlineLibrary.changes) { list, _ ->
+            val m = HashMap<String, Song>(list.size + 64)
+            list.forEach { m[it.path] = it }
+            getApplication<Application>().app.onlineLibrary.tracks.toList().forEach { t -> m["ytm:${t.id}"] = t.toSong() }
+            m as Map<String, Song>
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     init {
         // Show the last known library right away; refresh() replaces it with the real one a moment later.

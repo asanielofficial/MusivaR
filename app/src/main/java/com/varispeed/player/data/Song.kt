@@ -56,10 +56,21 @@ data class Song(
     /** Key for play counts / saved speed. See [statsKeyOf]. */
     val statsKey: String = statsKeyOf(title, artist)
 
-    val uri: Uri
-        get() = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+    /** True for a saved YouTube Music song that is not a file on this device (its path is "ytm:VIDEOID"). */
+    val isOnline: Boolean get() = path.startsWith("ytm:")
 
-    fun toMediaItem(): MediaItem =
+    val uri: Uri
+        get() = if (isOnline) Uri.parse(path) else ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+
+    fun toMediaItem(): MediaItem {
+        if (isOnline) {
+            val vid = path.removePrefix("ytm:")
+            com.varispeed.player.ytdl.OnlineLibrary.current?.find(vid)?.let { return it.toMediaItem() }
+        }
+        return buildItem()
+    }
+
+    private fun buildItem(): MediaItem =
         MediaItem.Builder()
             .setMediaId(path)
             .setUri(uri)
