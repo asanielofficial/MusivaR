@@ -144,6 +144,7 @@ fun NowPlaying(
     var showQueue by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
     var showLyrics by rememberSaveable { mutableStateOf(false) }
+    var showWhy by remember { mutableStateOf(false) }
     val app = LocalContext.current.app
     val timer = app.sleepTimer
     androidx.activity.compose.BackHandler(enabled = showQueue && !showCover) { showQueue = false }
@@ -238,6 +239,11 @@ fun NowPlaying(
                                 onClick = { menu = false; loopId?.let(onMoreLikeThis) },
                             )
                             DropdownMenuItem(
+                                text = { Text("Why this song?") },
+                                enabled = ui.item != null,
+                                onClick = { menu = false; showWhy = true },
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Loop: set start (A) here") },
                                 onClick = { menu = false; loopA = player.currentPosition; if ((loopB ?: 0L) <= player.currentPosition) loopB = null },
                             )
@@ -253,7 +259,21 @@ fun NowPlaying(
             }
 
             BoxWithConstraints(
-                Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp),
+                Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp).pointerInput(Unit) {
+                    var total = 0f
+                    androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+                        onDragStart = { total = 0f },
+                        onDragEnd = {
+                            if (app.settings.swipeSkip) {
+                                if (total < -120f) exoPlayer.seekToNextMediaItem()
+                                else if (total > 120f) exoPlayer.seekToPreviousMediaItem()
+                            }
+                            total = 0f
+                        },
+                        onDragCancel = { total = 0f },
+                        onHorizontalDrag = { change, dx -> change.consume(); total += dx },
+                    )
+                },
                 contentAlignment = Alignment.Center,
             ) {
                 val side = minOf(maxWidth, maxHeight)
@@ -377,6 +397,7 @@ fun NowPlaying(
         }
     }
     if (showSleep) SleepTimerDialog(timer, app.settings) { showSleep = false }
+    if (showWhy) WhySongDialog(player, ui.currentIndex, ui.item?.mediaMetadata?.title?.toString().orEmpty()) { showWhy = false }
     pickArtist?.let { list ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { pickArtist = null },
@@ -587,6 +608,7 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
         sel = emptySet()
     }
     LaunchedEffect(undo) { if (undo != null) { kotlinx.coroutines.delay(8000); undo = null } }
+    var whyIdx by remember { mutableStateOf(-1) }
     var headerMenu by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
     var showQueues by remember { mutableStateOf(false) }
@@ -642,6 +664,8 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
                 }
                 val animShift by androidx.compose.animation.core.animateFloatAsState(shift, label = "rowShift")
                 val dragging = pos == dragFrom
+                var swipeX by remember(items[idx].mediaId, idx) { mutableStateOf(0f) }
+                val swipeAnim by androidx.compose.animation.core.animateFloatAsState(swipeX, label = "swipe")
                 ListItem(
                     headlineContent = { Text(mi.mediaMetadata.title?.toString() ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = { Text(mi.mediaMetadata.artist?.toString() ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -690,6 +714,7 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
                                 DropdownMenuItem(text = { Text("Move down") }, onClick = { menu = false; moveRow(pos, pos + 1) })
                                 DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; removeIdx(listOf(idx)) })
                                 DropdownMenuItem(text = { Text("Select") }, onClick = { menu = false; sel = sel + idx })
+                                DropdownMenuItem(text = { Text("Why this song?") }, onClick = { menu = false; whyIdx = idx })
                                 DropdownMenuItem(
                                     text = { Text("Never play this song") },
                                     onClick = { menu = false; blockList.block(mi); removeIdx(listOf(idx)) },
@@ -700,7 +725,20 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
                     colors = rowColors(),
                     modifier = Modifier
                         .onSizeChanged { rowH = it.height.coerceAtLeast(1).toFloat() }
-                        .graphicsLayer { translationY = if (dragging) dragDy else animShift; alpha = if (dragging) 0.8f else 1f }
+                        .pointerInput(idx, sel.isEmpty()) {
+                            if (sel.isEmpty()) androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+                                onDragEnd = {
+                                    if (kotlin.math.abs(swipeX) > size.width * 0.35f) { removeIdx(listOf(idx)) } else swipeX = 0f
+                                },
+                                onDragCancel = { swipeX = 0f },
+                                onHorizontalDrag = { change, dx -> if (dragFrom < 0) { change.consume(); swipeX += dx } },
+                            )
+                        }
+                        .graphicsLayer {
+                            translationY = if (dragging) dragDy else animShift
+                            translationX = swipeAnim
+                            alpha = (if (dragging) 0.8f else 1f) * (1f - (kotlin.math.abs(swipeAnim) / (size.width.coerceAtLeast(1f))).coerceIn(0f, 0.8f))
+                        }
                         .zIndex(if (dragging) 1f else 0f)
                         // While searching, a tap shows the song in the full queue (without playing it); otherwise it plays.
                         .background(if (idx in sel) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f) else androidx.compose.ui.graphics.Color.Transparent)
@@ -730,5 +768,6 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
             }
         }
     }
+    if (whyIdx in 0 until player.mediaItemCount) WhySongDialog(player, whyIdx, player.getMediaItemAt(whyIdx).mediaMetadata.title?.toString().orEmpty()) { whyIdx = -1 }
     if (naming) NameDialog("Save queue as playlist", onConfirm = { onSaveQueue(it); naming = false }, onDismiss = { naming = false })
 }

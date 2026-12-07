@@ -301,3 +301,9 @@ Effects → Volume levelling now has **Scan library**. It decodes your songs in 
 ## Update 40: queue extras
 
 In the queue: **Undo** appears for a few seconds after you remove songs (one song, several, or Clear upcoming) and puts them back where they were. A song's ⋮ menu has **Select**; tap more rows to build a selection, then **Remove**, **Never play**, **All** or ✕. **Never play this song** blocks a song (matched by title + artist like play counts): it is taken out of the queue and skipped whenever the queue reaches it afterwards, even if you tap it or press next. Manage the list under **Settings → Blocked songs** (**Allow** brings a song back).
+
+## Update 41: Why this song, and swipe gestures
+
+**Why this song?** (Now Playing ⋮ menu, and each row's menu in the queue) lists plain facts about a song: its place in the queue and whether shuffle put it there, whether it follows the previous song in album order or shares an artist, how often and how recently you played it, whether you usually play it at this time of day, how often you skipped it, and whether it is a favourite or blocked.
+
+**Swipe to remove:** swipe a queue row sideways far enough and it is removed (with Undo). **Swipe to skip:** swipe the cover (or lyrics) in Now Playing left for next and right for previous; turn it off under Settings → Now Playing → Swipe to skip.

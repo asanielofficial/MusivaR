@@ -118,6 +118,8 @@ class AppSettings(prefs: SharedPreferences) {
     var spotifyClientSecret by PrefString(prefs, "sp_client_secret", "")
     /** Sort downloads into Artist/Album folders, and resume the saved queue on app start instead of leaving it paused. */
     /** Download lyrics from LRCLIB automatically when the lyrics view opens on a song without any. */
+    /** Swipe the cover in Now Playing: left for next, right for previous. */
+    var swipeSkip by PrefBool(prefs, "swipe_skip", true)
     var lyricsAuto by PrefBool(prefs, "lyrics_auto", false)
     /** Hold downloads until the phone is on an unmetered (Wi-Fi) connection. */
     var dlWifiOnly by PrefBool(prefs, "dl_wifi_only", false)

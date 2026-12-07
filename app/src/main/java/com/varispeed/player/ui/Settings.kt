@@ -197,6 +197,12 @@ private fun LibraryTab(songCount: Int, onRescan: () -> Unit) {
             style = MaterialTheme.typography.bodySmall,
         )
     }
+    Section("Now Playing") {
+        ToggleRow(
+            "Swipe to skip", appSettings.swipeSkip, { appSettings.swipeSkip = it },
+            "Swipe the cover (or lyrics) left for the next song and right for the previous one.",
+        )
+    }
     Section("Lyrics") {
         ToggleRow(
             "Download missing lyrics automatically", appSettings.lyricsAuto, { appSettings.lyricsAuto = it },
