@@ -149,11 +149,6 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
     val playlists by vm.playlists.collectAsState()
 
     val settings = ctx.app.settings
-    LaunchedEffect(songs) {
-        ctx.app.queues.setSongs(songs)
-        if (songs.isNotEmpty() && settings.resumeQueue) queueStore.restore(songs)
-    }
-
     val offline = settings.offlineMode
     val nav = if (offline) NAV.dropLast(1) else NAV
     // Saved online songs are part of the library; in the folder tree they sit under a virtual "Online music" folder, one subfolder per artist.
@@ -169,6 +164,11 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
             if (extra.isEmpty()) localSongs else localSongs + extra
         }
     }
+    LaunchedEffect(songs) {
+        ctx.app.queues.setSongs(songs)
+        if (songs.isNotEmpty() && settings.resumeQueue) queueStore.restore(songs)
+    }
+
     var tab by rememberSaveable { mutableIntStateOf(settings.startTab.coerceIn(0, nav.size - 1)) }
     LaunchedEffect(offline) { if (offline && tab >= nav.size) tab = 0 }
     var stack by remember { mutableStateOf(listOf<Detail>()) }
