@@ -39,6 +39,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material3.DropdownMenu
@@ -261,7 +262,7 @@ fun NowPlaying(
             BoxWithConstraints(
                 Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp).pointerInput(Unit) {
                     var total = 0f
-                    androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+                    detectHorizontalDragGestures(
                         onDragStart = { total = 0f },
                         onDragEnd = {
                             if (app.settings.swipeSkip) {
@@ -726,7 +727,7 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
                     modifier = Modifier
                         .onSizeChanged { rowH = it.height.coerceAtLeast(1).toFloat() }
                         .pointerInput(idx, sel.isEmpty()) {
-                            if (sel.isEmpty()) androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+                            if (sel.isEmpty()) detectHorizontalDragGestures(
                                 onDragEnd = {
                                     if (kotlin.math.abs(swipeX) > size.width * 0.35f) { removeIdx(listOf(idx)) } else swipeX = 0f
                                 },
