@@ -75,7 +75,9 @@ class VarispeedApp : Application() {
 
     val themeStore: ThemeStore by lazy { ThemeStore(prefs) }
 
-    val replayGain: com.varispeed.player.playback.ReplayGain by lazy { com.varispeed.player.playback.ReplayGain(player, effects, settings) }
+    val loudnessScanner: com.varispeed.player.playback.LoudnessScanner by lazy { com.varispeed.player.playback.LoudnessScanner(this, scope) }
+
+    val replayGain: com.varispeed.player.playback.ReplayGain by lazy { com.varispeed.player.playback.ReplayGain(player, effects, settings, loudnessScanner) }
 
     val volumeMixer: VolumeMixer by lazy { VolumeMixer(player) }
 

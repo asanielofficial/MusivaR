@@ -25,6 +25,7 @@ class ReplayGain(
     private val player: Player,
     private val params: EffectsParams,
     private val settings: AppSettings,
+    private val scanner: LoudnessScanner? = null,
 ) : Player.Listener {
 
     private class Tags(val track: Double?, val album: Double?, val trackPeak: Double?, val albumPeak: Double?)
@@ -39,7 +40,10 @@ class ReplayGain(
     var untagged by mutableStateOf(false)
         private set
 
-    init { player.addListener(this) }
+    init {
+        player.addListener(this)
+        scanner?.onResult = { path -> if (player.currentMediaItem?.mediaId == path) refresh() }
+    }
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = refresh()
 
@@ -78,7 +82,9 @@ class ReplayGain(
     fun refresh() {
         val mode = settings.rgMode
         val id = player.currentMediaItem?.mediaId
-        val tags = id?.let { cache[it] }
+        var tags = id?.let { cache[it] }
+        val scan = id?.let { scanner?.get(it) }
+        if (tags != null && scan != null && tags.track == null && tags.album == null) tags = Tags(scan.gainDb, null, scan.peak, null)
         if (mode == 0 || id == null) { set(0.0, null, false); return }
         if (tags == null) { set(0.0, null, false); return } // tags not read yet; onTracksChanged will call again
         val useAlbum = mode == 2

@@ -173,6 +173,20 @@ fun ReplayGainControls() {
             style = MaterialTheme.typography.bodySmall,
         )
     }
+    if (mode != 0) {
+        val sc = app.loudnessScanner
+        Text(
+            if (sc.running) "Scanning: ${sc.done} of ${sc.total}" + (if (sc.failed > 0) " (${sc.failed} unreadable)" else "")
+            else "${sc.scannedCount} songs measured" + (if (sc.failed > 0) ", ${sc.failed} unreadable" else ""),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (sc.running) AppButton(onClick = { sc.cancel() }) { Text("Stop scan") }
+            else AppButton(onClick = { sc.start() }) { Text("Scan library") }
+            if (!sc.running && sc.scannedCount > 0) AppButton(onClick = { sc.clear() }, tonal = true) { Text("Clear scan") }
+        }
+        Text("Measures songs by decoding them in the background (about a second or two per song; keep the app open). Tags in the file are used first; the scan fills in songs without tags. Results are kept, so a later scan only does new songs.", style = MaterialTheme.typography.bodySmall)
+    }
     Text(
         "Evens out loudness between songs using tags written by a tool such as foobar2000 or rsgain. Track gain levels each song; album gain keeps an album's own dynamics. Boosts are caught by the limiter so they don't clip.",
         style = MaterialTheme.typography.bodySmall,
