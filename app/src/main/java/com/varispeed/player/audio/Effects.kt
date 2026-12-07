@@ -30,9 +30,11 @@ class Fx(
     val outMode: Int = 0,
     val ceilingDb: Int = -1,
     val releaseMs: Int = 150,
+    /** ReplayGain levelling for the current song, in dB (added to the input gain). */
+    val rgDb: Double = 0.0,
 ) {
     val eqActive get() = (eqOn && gains.any { it != 0 }) || bassDb != 0
-    val bypass get() = !eqActive && !reverbOn && inGainDb == 0 && outMode == 0
+    val bypass get() = !eqActive && !reverbOn && inGainDb == 0 && rgDb == 0.0 && outMode == 0
 }
 
 /** Shared by every player's [EffectsProcessor]; the audio thread picks up a new snapshot at the next buffer. */
@@ -41,8 +43,20 @@ class EffectsParams {
     var fx: Fx = Fx()
         private set
 
+    private var src: AppSettings? = null
+    @Volatile private var rgDb = 0.0
+
+    /** Sets the ReplayGain levelling for the current song and publishes it to the audio thread. */
+    fun setReplayGain(db: Double) {
+        if (db == rgDb) return
+        rgDb = db
+        src?.let { load(it) }
+    }
+
     fun load(s: AppSettings) {
+        src = s
         fx = Fx(
+            rgDb = rgDb,
             eqOn = s.eqOn,
             gains = intArrayOf(s.eq0, s.eq1, s.eq2, s.eq3, s.eq4),
             bassDb = s.bassDb,
@@ -204,7 +218,7 @@ class EffectsProcessor(private val params: EffectsParams) : BaseAudioProcessor()
             useBand[i] = g != 0
             if (g != 0) bands[i].peaking(sr, EQ_FREQS[i].toDouble().coerceAtMost(sr * 0.45), g.toDouble(), 1.0)
         }
-        gainLin = 10.0.pow(fx.inGainDb / 20.0)
+        gainLin = 10.0.pow((fx.inGainDb + fx.rgDb) / 20.0)
         ceilLin = 10.0.pow(fx.ceilingDb.coerceIn(-24, 0) / 20.0)
         relCoef = kotlin.math.exp(-1.0 / (sr * fx.releaseMs.coerceAtLeast(5) / 1000.0))
         atkCoef = 1.0 - kotlin.math.exp(-1.0 / (sr * 0.0005))
@@ -243,7 +257,7 @@ class EffectsProcessor(private val params: EffectsParams) : BaseAudioProcessor()
         val frames = n / (bps * ch)
         val reverb = if (fx.reverbOn) rev else null
         val eq = fx.eqActive
-        val mode = fx.outMode
+        val mode = if (fx.outMode == 0 && fx.rgDb > 0.05) 1 else fx.outMode // a boost always gets the limiter
         var bad = false
         val gain = gainLin
         for (f in 0 until frames) {

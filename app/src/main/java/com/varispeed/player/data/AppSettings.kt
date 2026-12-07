@@ -85,6 +85,10 @@ class AppSettings(prefs: SharedPreferences) {
 
     /** Input gain (dB) before the equalizer; output stage after the effects (0 off, 1 limiter, 2 hard clip). */
     var inGainDb by PrefInt(prefs, "fx_in_gain", 0)
+    /** ReplayGain: 0 off, 1 track gain, 2 album gain; pre-amp and the gain for untagged songs, in dB. */
+    var rgMode by PrefInt(prefs, "fx_rg_mode", 0)
+    var rgPreampDb by PrefInt(prefs, "fx_rg_preamp", 0)
+    var rgFallbackDb by PrefInt(prefs, "fx_rg_fallback", 0)
     var outMode by PrefInt(prefs, "fx_out_mode", 0)
     var ceilingDb by PrefInt(prefs, "fx_ceiling", -1)
     var limRelease by PrefInt(prefs, "fx_lim_release", 150)

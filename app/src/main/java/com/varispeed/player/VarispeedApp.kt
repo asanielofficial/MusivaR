@@ -75,6 +75,8 @@ class VarispeedApp : Application() {
 
     val themeStore: ThemeStore by lazy { ThemeStore(prefs) }
 
+    val replayGain: com.varispeed.player.playback.ReplayGain by lazy { com.varispeed.player.playback.ReplayGain(player, effects, settings) }
+
     val volumeMixer: VolumeMixer by lazy { VolumeMixer(player) }
 
     val sleepTimer: SleepTimer by lazy { SleepTimer(player, volumeMixer, settings, scope) }
@@ -124,6 +126,7 @@ class VarispeedApp : Application() {
     override fun onCreate() {
         super.onCreate()
         crossfader.start()
+        replayGain.refresh()
         com.varispeed.player.ytdl.Stream.onResolved = { t -> android.os.Handler(android.os.Looper.getMainLooper()).post { runCatching { onlineLibrary.update(t) } } }
         widgetUpdater.start()
     }

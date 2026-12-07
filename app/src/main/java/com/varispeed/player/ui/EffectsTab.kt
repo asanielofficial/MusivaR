@@ -9,6 +9,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -139,6 +142,39 @@ fun OutputControls() {
 @Composable
 fun EffectsTab() {
     Section("Input gain, equalizer and bass") { EqControls() }
+    Section("Volume levelling (ReplayGain)") { ReplayGainControls() }
     Section("Reverb") { ReverbControls() }
     Section("Output") { OutputControls() }
+}
+
+/** ReplayGain mode, pre-amp and the gain for songs without tags. */
+@Composable
+fun ReplayGainControls() {
+    val app = LocalContext.current.app
+    val s = app.settings
+    val rg = app.replayGain
+    var mode by remember { androidx.compose.runtime.mutableIntStateOf(s.rgMode) }
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("Off", "Track", "Album").forEachIndexed { i, label ->
+            AppChoice(label, mode == i, { mode = i; s.rgMode = i; rg.refresh() })
+        }
+    }
+    if (mode != 0) {
+        var pre by remember { androidx.compose.runtime.mutableIntStateOf(s.rgPreampDb) }
+        var fb by remember { androidx.compose.runtime.mutableIntStateOf(s.rgFallbackDb) }
+        FxSlider("Pre-amp", pre, -12..12, " dB") { pre = it; s.rgPreampDb = it; rg.refresh() }
+        FxSlider("No tags", fb, -12..6, " dB") { fb = it; s.rgFallbackDb = it; rg.refresh() }
+        Text(
+            when {
+                rg.untagged -> "This song has no ReplayGain tags, so the \"No tags\" gain is used."
+                rg.appliedDb != null -> "Applied to this song: %+.1f dB".format(rg.appliedDb)
+                else -> "Reads the song's own ReplayGain tags (MP3, FLAC, Ogg, M4A)."
+            },
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+    Text(
+        "Evens out loudness between songs using tags written by a tool such as foobar2000 or rsgain. Track gain levels each song; album gain keeps an album's own dynamics. Boosts are caught by the limiter so they don't clip.",
+        style = MaterialTheme.typography.bodySmall,
+    )
 }
