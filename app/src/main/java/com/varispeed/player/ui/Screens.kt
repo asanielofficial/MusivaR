@@ -517,7 +517,7 @@ private fun SongsTab(
         }
         SongList(
             shown, stats, actions, Modifier.weight(1f), indexKey = indexKey,
-            resetKey = query to sort, onPlay = { playList(shown, it) },
+            resetKey = query to sort, onPlay = { playList(shown, it) }, info = { songInfo(it, sort.field, stats) },
         )
     }
 }
@@ -565,7 +565,12 @@ private fun GroupList(
             items(groups, key = { it.key }) { g ->
                 ListItem(
                     headlineContent = { Text(g.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    supportingContent = { Text(g.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    supportingContent = {
+                        Column {
+                            Text(g.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            InfoLine(groupInfo(g.songs, sort.field, stats))
+                        }
+                    },
                     leadingContent = if (showArt) ({ g.art?.let { ArtImage("alb${it.albumId}", it.uri, it.folder, settingsArt.dp) } }) else null,
                     colors = rowColors(),
                     modifier = Modifier
@@ -616,6 +621,10 @@ private fun PlaylistsTab(
     var deleting by remember { mutableStateOf<PlaylistEntity?>(null) }
     var exporting by remember { mutableStateOf<PlaylistEntity?>(null) }
     val tokens = queryTokens(query)
+    val plSongs = remember(playlistPaths, songs) {
+        val byPath = songs.associateBy { it.path }
+        playlistPaths.mapValues { e -> e.value.mapNotNull { byPath[it] } }
+    }
     val playlists = remember(all, query, sort, playlistPaths, songs, stats) {
         val f = if (tokens.isEmpty()) all else all.filter { matchesAll(normalizeForSearch(it.name), tokens) }
         val byPath = songs.associateBy { it.path }
@@ -708,6 +717,7 @@ private fun PlaylistsTab(
             items(if (sub == 0) playlists else emptyList(), key = { it.id }) { p ->
                 ListItem(
                     headlineContent = { Text(p.name) },
+                    supportingContent = if (sort.field == SortField.Name) null else ({ InfoLine(if (sort.field == SortField.Created) null else groupInfo(plSongs[p.id].orEmpty(), sort.field, stats)) }),
                     leadingContent = { Icon(Icons.AutoMirrored.Filled.QueueMusic, null) },
                     trailingContent = {
                         Row {
@@ -820,7 +830,7 @@ private fun DetailScreen(
             }
         }
         if (list.isEmpty() && query.isNotEmpty()) NoMatches()
-        SongList(list, stats, actions, Modifier.weight(1f), resetKey = query to ds, showPath = detail.kind == Kind.Smart && detail.key == SmartKind.Duplicates.name, onPlay = { i -> playList(list, i) }, onRemove = removeAction)
+        SongList(list, stats, actions, Modifier.weight(1f), resetKey = query to ds, info = ds?.let { d -> { s: Song -> songInfo(s, d.field, stats) } }, showPath = detail.kind == Kind.Smart && detail.key == SmartKind.Duplicates.name, onPlay = { i -> playList(list, i) }, onRemove = removeAction)
     }
 }
 
@@ -841,6 +851,8 @@ fun SongList(
     headerContent: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null,
     /** Show each file's folder under the title (used by the duplicate finder). */
     showPath: Boolean = false,
+    /** An extra line under each song, e.g. its date added when the list is sorted that way. */
+    info: ((Song) -> String?)? = null,
     onPlay: (Int) -> Unit,
     onRemove: ((Int) -> Unit)? = null,
 ) {
@@ -872,6 +884,7 @@ fun SongList(
                     supportingContent = {
                         Column {
                             Text("${s.artist} · ${s.album}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (info != null) InfoLine(info(s))
                             if (showPath) Text(s.path, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
                         }
                     },

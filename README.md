@@ -315,3 +315,7 @@ In the queue: **Undo** appears for a few seconds after you remove songs (one son
 **Online songs in the library:** songs saved from the Search tab and not downloaded now appear in Songs, Albums, Artists, Genres, Favorites and playlists, not only in Songs. In **Folders** they sit under a virtual **Online music** folder with a subfolder per artist (nothing is created on your storage). The Search tab's rows have a heart to favourite saved songs, and Saved songs now remember the date they were saved (older ones have no date and sort last by date).
 
 **Offline mode** (Settings → Library): hides saved online songs, the Search tab, the download button, the download settings and the lyrics download buttons. Nothing is deleted; turn it off and they come back. The Search tab icon is now a globe.
+
+## Update 43: sort info under each entry
+
+When a list is sorted by something that isn't already on the row, a small accent-coloured line under each entry shows that value: the date added, length, year, play count, last played (date and time), file size, format, or track number for songs; and for albums, artists, folders and playlists the newest date added, total length, year, number of songs, total plays or last played. Sorting by title, artist or album adds nothing, since those are already shown.

@@ -123,12 +123,17 @@ fun FoldersTab(
         if (folders.isEmpty() && shown.isEmpty()) NoMatches() else {
             SongList(
                 shown, stats, actions, Modifier.weight(1f), resetKey = Triple(cur, query, sort),
-                onPlay = { playList(shown, it) },
+                onPlay = { playList(shown, it) }, info = { songInfo(it, sort.field, stats) },
                 headerContent = {
                     items(folders, key = { "d" + it.path }) { f ->
                         ListItem(
                             headlineContent = { Text(f.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            supportingContent = { Text("${f.songCount} songs", maxLines = 1) },
+                            supportingContent = {
+                                Column {
+                                    Text("${f.songCount} songs", maxLines = 1)
+                                    if (sort.field != SortField.Tracks) InfoLine(groupInfo(f.songs, sort.field, stats))
+                                }
+                            },
                             leadingContent = { Icon(Icons.Filled.Folder, null, tint = MaterialTheme.colorScheme.primary) },
                             colors = rowColors(),
                             modifier = Modifier

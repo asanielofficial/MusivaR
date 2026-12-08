@@ -130,3 +130,46 @@ fun <T> sortByGroup(list: List<T>, sort: Sort, name: (T) -> String, songs: (T) -
         if (c != 0) c else name(a.first).lowercase().compareTo(name(b.first).lowercase())
     }.map { it.first }
 }
+
+
+private fun date(sec: Long) = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(sec * 1000))
+private fun dateTime(ms: Long) = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(ms))
+private fun clock(ms: Long): String {
+    val s = ms / 1000
+    return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s % 3600 / 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+}
+private fun bytes(n: Long): String = when {
+    n >= 1 shl 20 -> "%.1f MB".format(n / 1048576.0)
+    n >= 1 shl 10 -> "%d KB".format(n / 1024)
+    else -> "$n B"
+}
+
+/** The line shown under a song while the list is sorted by [f], or null when the field is already visible (title, artist, album). */
+fun songInfo(s: Song, f: SortField, stats: Map<String, StatsEntity>): String? = when (f) {
+    SortField.Added, SortField.Created -> if (s.dateAdded > 0) "Added ${date(s.dateAdded)}" else "Date added unknown"
+    SortField.Length -> if (s.durationMs > 0) "Length ${clock(s.durationMs)}" else null
+    SortField.Year -> if (s.year > 0) "Year ${s.year}" else "Year not tagged"
+    SortField.MostPlayed -> (stats[s.statsKey]?.playCount ?: 0).let { if (it == 0) "Never played" else "Played $it×" }
+    SortField.LastPlayed -> stats[s.statsKey]?.lastPlayed?.takeIf { it > 0 }?.let { "Last played ${dateTime(it)}" } ?: "Never played"
+    SortField.Size -> if (s.isOnline) "Online, not a file" else File(s.path).length().takeIf { it > 0 }?.let { "Size ${bytes(it)}" }
+    SortField.Format -> if (s.isOnline) "Online" else s.path.substringAfterLast('.', "").uppercase().ifEmpty { null }?.let { "Format $it" }
+    SortField.Tracks -> if (s.trackNo > 0) "Track ${s.trackNo}" else null
+    else -> null
+}
+
+/** The line shown under an album, artist, folder or playlist while the list is sorted by [f]. */
+fun groupInfo(songs: List<Song>, f: SortField, stats: Map<String, StatsEntity>): String? = when (f) {
+    SortField.Year -> songs.maxOfOrNull { it.year }?.takeIf { it > 0 }?.let { "Year $it" } ?: "Year not tagged"
+    SortField.Added -> songs.maxOfOrNull { it.dateAdded }?.takeIf { it > 0 }?.let { "Newest added ${date(it)}" }
+    SortField.Length -> "Total ${clock(songs.sumOf { it.durationMs })}"
+    SortField.Tracks -> "${songs.size} ${if (songs.size == 1) "song" else "songs"}"
+    SortField.MostPlayed -> songs.sumOf { stats[it.statsKey]?.playCount ?: 0 }.let { if (it == 0) "Never played" else "Played $it× in total" }
+    SortField.LastPlayed -> songs.maxOfOrNull { stats[it.statsKey]?.lastPlayed ?: 0L }?.takeIf { it > 0 }?.let { "Last played ${dateTime(it)}" } ?: "Never played"
+    else -> null
+}
+
+/** The small accent-coloured line for the sort info. */
+@Composable
+fun InfoLine(text: String?) {
+    if (text != null) Text(text, maxLines = 1, style = androidx.compose.material3.MaterialTheme.typography.labelSmall, color = androidx.compose.material3.MaterialTheme.colorScheme.primary)
+}
