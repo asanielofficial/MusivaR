@@ -21,6 +21,14 @@ android {
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
+    // The APK is named MusivaR-<version>.apk.
+    applicationVariants.all {
+        val variant = this
+        outputs.all {
+            (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl).outputFileName = "MusivaR-${variant.versionName}.apk"
+        }
+    }
+
     // One fixed key for every build (CI included). Android only installs an update over an app signed with the
     // same key, and a debug key generated fresh on each CI run would break that.
     signingConfigs {

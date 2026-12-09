@@ -335,3 +335,5 @@ The Search tab and the Download music screen now have a **site drop-down** (repl
 ## Update 47: silent-song watchdog
 
 Another attempt at "the next song plays but is silent until I interact". A watchdog now checks once a second: if the player says it is playing, nothing is fading the volume, and no sound has left the audio chain for 5 seconds, it restarts the audio output at the same position (what pausing or seeking does by hand), once per song. It also puts the volume back to full if it finds it stuck low with no fade running. Each song change and each rescue is written to the playback log (**Settings > About > Copy playback log**). If a song is still silent after this, copy the log right away and send it; if the log shows no "watchdog" line, the silence is happening after the app's audio stage (the system audio output), which narrows the cause.
+
+The APK is now named `MusivaR-<version>.apk` (for example `MusivaR-0.6.120.apk`) in the release and the build artifact.
