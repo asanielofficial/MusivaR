@@ -323,3 +323,7 @@ When a list is sorted by something that isn't already on the row, a small accent
 ## Update 44: themes follow the updated Classic-Look
 
 The theme names and ids now match the updated Classic-Look spec: **Bevel** (was Classic), **Gel** (was Luna) and **Glass** (was Aero). A theme you already chose keeps working (saved `classic`, `luna` and `aero` ids map to the new ones). `docs/theming/THEMING.md` and `themes.json` are the new spec copies and the palettes were regenerated from them. The newer screens now use the themed controls too: the lyrics chooser and editor (themed buttons and text box), Why this song, the queue's selection and undo bars (raised panels) and the sort-info line (theme selection colour).
+
+## Update 45: queue restore fix
+
+Fixed the queue not coming back after a restart. Since the online songs joined the library (Update 42) the restore could run while the list held only saved online songs, so it loaded a cut-down queue, or none, before your own songs had loaded. It now waits for the device's songs (with a short fallback for libraries that are online-only).

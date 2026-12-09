@@ -80,6 +80,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -166,7 +167,15 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
     }
     LaunchedEffect(songs) {
         ctx.app.queues.setSongs(songs)
-        if (songs.isNotEmpty() && settings.resumeQueue) queueStore.restore(songs)
+        // Wait for the device's own songs: saved queues are mostly files, and restoring against a list that only holds
+        // saved online songs would load a cut-down queue (and then save that over the real one).
+        if (localSongs.isNotEmpty() && settings.resumeQueue) queueStore.restore(songs)
+    }
+    val currentSongs by rememberUpdatedState(songs)
+    LaunchedEffect(Unit) {
+        // A library with no files of its own (online songs only) never gets past the check above, so try again shortly.
+        kotlinx.coroutines.delay(4000)
+        if (settings.resumeQueue && currentSongs.isNotEmpty()) queueStore.restore(currentSongs)
     }
 
     var tab by rememberSaveable { mutableIntStateOf(settings.startTab.coerceIn(0, nav.size - 1)) }
