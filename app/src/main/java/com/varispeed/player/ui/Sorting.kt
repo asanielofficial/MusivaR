@@ -171,5 +171,5 @@ fun groupInfo(songs: List<Song>, f: SortField, stats: Map<String, StatsEntity>):
 /** The small accent-coloured line for the sort info. */
 @Composable
 fun InfoLine(text: String?) {
-    if (text != null) Text(text, maxLines = 1, style = androidx.compose.material3.MaterialTheme.typography.labelSmall, color = androidx.compose.material3.MaterialTheme.colorScheme.primary)
+    if (text != null) Text(text, maxLines = 1, style = androidx.compose.material3.MaterialTheme.typography.labelSmall, color = LocalLuna.current.let { if (it.enabled) it.p.selection else androidx.compose.material3.MaterialTheme.colorScheme.primary })
 }

@@ -68,7 +68,10 @@ fun NoMatches(modifier: Modifier = Modifier) {
 
 /** Labeled single-line text field. Luna draws it as a sunken white box. */
 @Composable
-fun AppTextField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier.fillMaxWidth()) {
+fun AppTextField(
+    value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier.fillMaxWidth(),
+    singleLine: Boolean = true, minLines: Int = 1, maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+) {
     val luna = LocalLuna.current
     val colors = if (luna.enabled) {
         OutlinedTextFieldDefaults.colors(
@@ -82,7 +85,7 @@ fun AppTextField(value: String, onChange: (String) -> Unit, label: String, modif
         OutlinedTextFieldDefaults.colors()
     }
     OutlinedTextField(
-        value = value, onValueChange = onChange, label = { Text(label) }, singleLine = true, colors = colors,
+        value = value, onValueChange = onChange, label = { Text(label) }, singleLine = singleLine, minLines = minLines, maxLines = maxLines, colors = colors,
         shape = if (luna.flat) androidx.compose.foundation.shape.RoundedCornerShape(12.dp) else if (luna.enabled) RectangleShape else OutlinedTextFieldDefaults.shape,
         modifier = if (luna.enabled && !luna.flat) modifier.bevelBorder(raised = false) else modifier,
     )

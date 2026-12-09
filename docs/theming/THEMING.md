@@ -1,26 +1,27 @@
 # Theming instructions
 
 How to give any app this look: web, desktop or mobile, in any toolkit.
-Colour values are in [`themes.json`](themes.json). JUCE apps can use the `classic_look` module here instead.
+Colour values are in [`themes.json`](themes.json). This repository also has ready-made libraries for JUCE, Web, Qt,
+.NET, Dear ImGui and egui: see the [root README](../README.md). This document is the specification they follow.
 
 ## Use with a coding assistant
 
-Add `THEMING.md` and `themes.json` to the project, then ask:
+Add `spec/THEMING.md` and `spec/themes.json` to the project, then ask:
 
-> Theme this app by following THEMING.md, using the values in themes.json. Use semantic tokens only,
+> Theme this app by following THEMING.md, using the values in themes.json (or use the matching library from this repository). Use semantic tokens only,
 > offer Mode, Theme and Color as separate settings, and finish by working through the checklist.
 
 ## 1. Rules
 
-- Three built-in themes: **Windows Classic** (`classic`, style `bevel`), **Luna (XP style)** (`luna`),
-  **Aero (7 style)** (`aero`). Each has a light and a dark version.
-- Three separate settings: **Mode** (light, dark), **Theme** (`classic`, `luna`, `aero`) and **Color**
-  (`default`, `teal`, `green`, `purple`, `red`, `orange`, `graphite`). Default: light, `classic`, `default`.
+- Three built-in themes: **Bevel** (`bevel`), **Gel** (`gel`),
+  **Glass** (`glass`). Each has a light and a dark version.
+- Three separate settings: **Mode** (light, dark), **Theme** (`bevel`, `gel`, `glass`) and **Color**
+  (`default`, `teal`, `green`, `purple`, `red`, `orange`, `graphite`). Default: light, `bevel`, `default`.
 - A theme is **colours plus a style**. The style decides how edges and surfaces are drawn.
 - Draw controls yourself so each theme matches on every OS.
 - Components read tokens by role. Put colour literals only in the theme file and the fixed values in section 4.
 - Switching takes effect at once in every open window, without a restart.
-- An unknown theme id falls back to `classic`, keeping the chosen mode.
+- An unknown theme id falls back to `bevel`, keeping the chosen mode.
 
 ## 2. Tokens
 
@@ -30,19 +31,19 @@ Add `THEMING.md` and `themes.json` to the project, then ask:
 | `window` | Content background: lists, fields, trees |
 | `text` | Normal text and glyphs |
 | `light` | Inner highlight; scrollbar track; back tabs |
-| `shadow` | Inner shade; separators; thin outline of raised areas in `luna` and `aero` |
-| `dark` | Outermost 3D shade; button outline in `aero` |
+| `shadow` | Inner shade; separators; thin outline of raised areas in `gel` and `glass` |
+| `dark` | Outermost 3D shade; button outline in `glass` |
 | `edge` | Outermost 3D highlight |
-| `border` | Thin outline of fields in `luna` and `aero`; tree lines |
+| `border` | Thin outline of fields in `gel` and `glass`; tree lines |
 | `selection` | Selected rows, menu highlight, progress and slider fill |
 | `selectionText` | Text on `selection` |
 | `title1`, `title2` | Title bar gradient, start and end |
 | `titleText` | Title bar text |
 | `wave` | Data accent, such as an audio waveform |
-| `buttonTop`, `buttonBottom` | Button gradient (`luna`, `aero`) |
-| `hover` | Hover accent (`luna`, `aero`) |
+| `buttonTop`, `buttonBottom` | Button gradient (`gel`, `glass`) |
+| `hover` | Hover accent (`gel`, `glass`) |
 
-| Token | classic light | classic dark | luna light | luna dark | aero light | aero dark |
+| Token | bevel light | bevel dark | gel light | gel dark | glass light | glass dark |
 |---|---|---|---|---|---|---|
 | `face` | #c0c0c0 | #3c3c3c | #ece9d8 | #37352e | #f0f0f0 | #2d2f33 |
 | `window` | #ffffff | #1e1e1e | #ffffff | #1f1e1a | #ffffff | #1b1d20 |
@@ -79,15 +80,15 @@ palette for the chosen theme and mode:
    relative luminance equals that of `c`. If full brightness is still too dark, lower the saturation.
 4. Apply `tint` to `title1`, `title2` and `border`. If `titleText` now contrasts less than 3:1 with either
    title color, replace it with white or black.
-5. In `luna` and `aero`, also tint the button outline and title buttons; in `aero`, also `hover` and the
+5. In `gel` and `glass`, also tint the button outline and title buttons; in `glass`, also `hover` and the
    hover gradient. Starting values are the fixed ones in section 4.
 
 ## 3. Metrics
 
 Logical pixels (CSS px, pt or dp).
 
-- Font: 13, regular; bold for headings and window titles. Tahoma on Windows, Geneva on macOS, otherwise the system sans-serif.
-- Corner radius: 0 in `bevel`, 3 for raised controls in `luna` and `aero`.
+- Font: 13, regular; bold for headings and window titles. the system sans-serif.
+- Corner radius: 0 in `bevel`, 3 for raised controls in `gel` and `glass`.
 - Title bar 22; tab bar 24; dialog buttons 80 × 24.
 - Scrollbar 16 wide, arrow buttons 16, minimum thumb 16.
 - Checkbox and radio 13; label starts 20 from the left.
@@ -106,42 +107,42 @@ Logical pixels (CSS px, pt or dp).
 | Raised | `edge` / `dark` | `light` / `shadow` |
 | Sunken | `shadow` / `edge` | `dark` / `light` |
 
-`luna` and `aero` use one 1 px outline: `border` when sunken, `shadow` when raised.
+`gel` and `glass` use one 1 px outline: `border` when sunken, `shadow` when raised.
 
 Fields, lists and trees are sunken. Menus, dialogs, window frames and table headers are raised.
 
 ### Raised surfaces (buttons, scroll and slider thumbs)
 
 - **bevel:** fill `face`, raised edge. Pressed: same fill, sunken edge. No hover change.
-- **luna:** vertical gradient `buttonTop` → `buttonBottom`, outline `#24518f` (dark: `#6d8fc2`).
+- **gel:** vertical gradient `buttonTop` → `buttonBottom`, outline `#24518f` (dark: `#6d8fc2`).
   Hover adds a 1.5 ring in `hover`, inset 1.5, radius 2.
-- **aero:** the same gradient with a glass split: a stop at 48% of `darker(top, 0.03)` and at 52% of
+- **glass:** the same gradient with a glass split: a stop at 48% of `darker(top, 0.03)` and at 52% of
   `brighter(bottom, 0.05)`. Outline `dark`. Hover: outline `hover`, gradient `#eaf6fd` → `#a7d9f5`
   (dark: `#40637f` → `#27465f`).
-- **Pressed or toggled on, luna and aero:** top = `darker(buttonBottom, 0.08)`,
-  bottom = `darker(buttonTop, 0.08)`. In `aero`, the hover gradient wins while hovering.
+- **Pressed or toggled on, gel and glass:** top = `darker(buttonBottom, 0.08)`,
+  bottom = `darker(buttonTop, 0.08)`. In `glass`, the hover gradient wins while hovering.
 
 ### Controls
 
-- **Title bar:** `bevel` fades left to right, the others top to bottom. `aero` adds white over the top half
+- **Title bar:** `bevel` fades left to right, the others top to bottom. `glass` adds white over the top half
   (35% opacity, dark 8%). Inactive windows keep 30% of each gradient colour's HSB saturation.
 - **Title buttons:** `bevel` uses raised surfaces with `text` glyphs. Otherwise: radius 3, gradient from
-  `brighter(base, 0.25)` to `base`, white outline at 80%. Close base: `#e0603c` luna, `#c75050` aero.
-  Other buttons: `#2f6fea` luna, `#bdd3ea` aero (dark: `#46627f`). Glyphs are white, except black on
-  the minimise and maximise buttons of light `aero`.
+  `brighter(base, 0.25)` to `base`, white outline at 80%. Close base: `#e0603c` gel, `#c75050` glass.
+  Other buttons: `#2f6fea` gel, `#bdd3ea` glass (dark: `#46627f`). Glyphs are white, except black on
+  the minimise and maximise buttons of light `glass`.
 - **Checkbox:** `window` fill, sunken edge, `text` tick. **Radio:** `window` circle with a `text` dot;
   ring is `border`, or in `bevel` `shadow` mixed 20% toward `text`. Disabled: tick and label at 50% opacity.
 - **Combo box:** sunken `window` field with a raised drop button, 16 wide.
 - **Menus:** background `face` in `bevel`, otherwise `window`. Highlight `selection` with `selectionText`.
 - **Lists:** background `window`; selected row `selection` with `selectionText`.
-- **Tabs:** front tab `face`; back tabs `light` and 3 lower. In `luna` and `aero`, the front or hovered
-  tab has a 2 px top stripe (`hover` in luna, `selection` in aero).
+- **Tabs:** front tab `face`; back tabs `light` and 3 lower. In `gel` and `glass`, the front or hovered
+  tab has a 2 px top stripe (`hover` in gel, `selection` in glass).
 - **Scrollbar:** `light` track, raised thumb and arrow buttons.
 - **Slider:** sunken `window` track 6 high, `selection` fill up to a raised 11 × 20 thumb.
 - **Progress:** sunken `face` trough with `selection` blocks 8 wide, 2 apart, inset 3.
 - **Table header:** raised cells; sort arrow in `text` at 55%.
 - **Tree:** 9 × 9 box with `border` outline, `window` fill and a `text` plus or minus; connecting lines in `border`.
-- **Dialog:** `face`, raised edge, 5 px stripe inset 3 in `title1` (`aero`: `title2`).
+- **Dialog:** `face`, raised edge, 5 px stripe inset 3 in `title1` (`glass`: `title2`).
 - **Tooltip:** light: `#ffffe1` with a black outline. Dark: `window` with a `border` outline.
 
 ## 5. Settings and menus
@@ -173,23 +174,23 @@ Fields, lists and trees are sunken. Menus, dialogs, window frames and table head
 
 The toolkit mappings are starting points and have not been built or tested.
 
-CSS for the classic light button and field:
+CSS for the bevel light button and field:
 
 ```css
-:root[data-theme="classic"][data-mode="light"] {
+:root[data-theme="bevel"][data-mode="light"] {
   --face: #c0c0c0; --window: #ffffff; --text: #000000; --light: #dfdfdf;
   --shadow: #808080; --dark: #000000; --edge: #ffffff;
 }
-[data-theme="classic"] button {
+[data-theme="bevel"] button {
   background: var(--face); color: var(--text); border: 0; border-radius: 0; padding: 4px 16px;
   box-shadow: inset -1px -1px var(--dark), inset 1px 1px var(--edge),
               inset -2px -2px var(--shadow), inset 2px 2px var(--light);
 }
-[data-theme="classic"] button:active, [data-theme="classic"] input {
+[data-theme="bevel"] button:active, [data-theme="bevel"] input {
   box-shadow: inset -1px -1px var(--edge), inset 1px 1px var(--shadow),
               inset -2px -2px var(--light), inset 2px 2px var(--dark);
 }
-[data-theme="classic"] input { background: var(--window); color: var(--text); border: 0; padding: 4px; }
+[data-theme="bevel"] input { background: var(--window); color: var(--text); border: 0; padding: 4px; }
 ```
 
 ## 7. Customising
@@ -200,16 +201,17 @@ CSS for the classic light button and field:
 - An `accent` colour sets `selection`, picks black or white for `selectionText` by contrast, and sets
   `wave` (`brighter(accent, 0.5)` in dark palettes).
 - Keep font size, typeface, corner radius and scrollbar width as settings next to the palettes.
-- A theme needs a light and a dark version. The built-in values in `themes.json` and in `classic_Look.h`
-  are checked against each other by the module's tests.
+- A theme needs a light and a dark version. The built-in values in `themes.json` and in `classic_LookAndFeel.h`
+  are checked against each other by the module's tests. Every other framework is generated from `themes.json`
+  and tested against `golden.json`, the palettes the JUCE module produces for every combination (see the root README).
 
 ## 8. Checklist
 
 - [ ] Every Mode, Theme and Color combination renders each control, including disabled, hover and pressed states.
 - [ ] Switching updates every open window, menu and dialog at once.
-- [ ] All three choices survive a restart; a bad saved id falls back to `classic` or `default`.
+- [ ] All three choices survive a restart; a bad saved id falls back to `bevel` or `default`.
 - [ ] No stray colour literals in component code.
 - [ ] Custom-drawn content and cached text colours refresh on switch.
 - [ ] Keyboard focus is visible. These recipes do not define a focus style, so choose one per project.
-- [ ] Text contrast is checked. Below 4.5:1 in the current palettes: aero light selected text (2.9),
-      luna light title (3.1 at the top), classic light title (4.0 at the right end), aero dark selected text (4.1).
+- [ ] Text contrast is checked. Below 4.5:1 in the current palettes: glass light selected text (2.9),
+      gel light title (3.1 at the top), bevel light title (4.0 at the right end), glass dark selected text (4.1).

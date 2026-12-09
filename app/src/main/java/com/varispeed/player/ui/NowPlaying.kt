@@ -742,7 +742,7 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
                         }
                         .zIndex(if (dragging) 1f else 0f)
                         // While searching, a tap shows the song in the full queue (without playing it); otherwise it plays.
-                        .background(if (idx in sel) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f) else androidx.compose.ui.graphics.Color.Transparent)
+                        .background(if (idx in sel) LocalLuna.current.p.selection.copy(alpha = 0.35f) else androidx.compose.ui.graphics.Color.Transparent)
                         .clickable {
                             if (sel.isNotEmpty()) sel = if (idx in sel) sel - idx else sel + idx
                             else if (filter.isNotBlank()) { jumpTo = pos; filter = "" } else player.seekTo(idx, 0L)
@@ -751,7 +751,7 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
             }
         }
         if (sel.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().raisedPanel().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("${sel.size} selected", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                 AppButton(onClick = { removeIdx(sel.toList()) }) { Text("Remove") }
                 AppButton(onClick = { sel.forEach { blockList.block(player.getMediaItemAt(it)) }; removeIdx(sel.toList()) }, tonal = true) { Text("Never play") }
@@ -760,7 +760,7 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
             }
         }
         undo?.let { u ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().raisedPanel().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (u.size == 1) "Removed ${u[0].second.mediaMetadata.title ?: "song"}" else "Removed ${u.size} songs", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 AppButton(onClick = {
                     u.forEach { (i, item) -> player.addMediaItem(i.coerceAtMost(player.mediaItemCount), item) }

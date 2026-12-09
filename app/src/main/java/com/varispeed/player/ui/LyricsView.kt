@@ -198,7 +198,7 @@ fun LyricsView(ui: PlayerUi, modifier: Modifier = Modifier) {
                     }
                 }
             },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { showPicker = false }) { Text("Close") } },
+            confirmButton = { AppButton(onClick = { showPicker = false }) { Text("Close") } },
         )
     }
     if (showEdit) {
@@ -209,16 +209,16 @@ fun LyricsView(ui: PlayerUi, modifier: Modifier = Modifier) {
             text = {
                 Column {
                     Text("Plain text, or LRC with [mm:ss.xx] stamps for timed lyrics.", style = MaterialTheme.typography.bodySmall)
-                    androidx.compose.material3.OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().padding(top = 8.dp), minLines = 8, maxLines = 12)
+                    AppTextField(text, { text = it }, "Lyrics", Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = false, minLines = 8, maxLines = 12)
                 }
             },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
+                AppButton(onClick = {
                     if (text.isBlank()) { LyricsStore.delete(ctx, path); lyrics = null } else apply(text)
                     showEdit = false
                 }) { Text("Save") }
             },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { showEdit = false }) { Text("Cancel") } },
+            dismissButton = { AppButton(onClick = { showEdit = false }, tonal = true) { Text("Cancel") } },
         )
     }
 }

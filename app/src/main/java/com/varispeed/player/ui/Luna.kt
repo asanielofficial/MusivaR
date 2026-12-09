@@ -150,14 +150,14 @@ fun Modifier.raisedSurface(pressed: Boolean = false, shape: Shape? = null): Modi
     val s = shape ?: RoundedCornerShape(l.radius)
     val top = if (pressed) darker(p.buttonBottom, 0.08f) else p.buttonTop
     val bottom = if (pressed) darker(p.buttonTop, 0.08f) else p.buttonBottom
-    val brush = if (l.style == ThemeStyle.Aero) {
+    val brush = if (l.style == ThemeStyle.Glass) {
         Brush.verticalGradient(0f to top, 0.48f to darker(top, 0.03f), 0.52f to brighter(bottom, 0.05f), 1f to bottom)
     } else {
         Brush.verticalGradient(listOf(top, bottom))
     }
     val outline = when {
         p.buttonOutline != Color.Unspecified -> p.buttonOutline // set by the Color setting or the theme
-        l.style == ThemeStyle.Aero -> p.dark
+        l.style == ThemeStyle.Glass -> p.dark
         l.dark -> Fixed.lunaOutlineDark
         else -> Fixed.lunaOutlineLight
     }
@@ -181,7 +181,7 @@ fun Modifier.sunkenPanel(shape: Shape = RectangleShape): Modifier {
 }
 
 /**
- * Title bar: `title1` to `title2`, left to right in bevel and top to bottom otherwise. Aero adds white over the top
+ * Title bar: `title1` to `title2`, left to right in bevel and top to bottom otherwise. Glass adds white over the top
  * half (35% opacity, 8% in dark). Also used for the top bar of every screen.
  */
 @Composable
@@ -191,7 +191,7 @@ fun Modifier.titleBar(): Modifier {
     if (l.flat) return this.background(p.title1)
     val brush = if (l.bevel) Brush.horizontalGradient(listOf(p.title1, p.title2)) else Brush.verticalGradient(listOf(p.title1, p.title2))
     var m = this.background(brush)
-    if (l.style == ThemeStyle.Aero) {
+    if (l.style == ThemeStyle.Glass) {
         val a = if (l.dark) 0.08f else 0.35f
         m = m.drawBehind {
             drawRect(Fixed.white.copy(alpha = a), size = Size(size.width, size.height * 0.5f))
@@ -368,11 +368,11 @@ fun TitleIconButton(onClick: () -> Unit, modifier: Modifier = Modifier, content:
     }
     val base = when {
         l.p.titleButton != Color.Unspecified -> l.p.titleButton
-        l.style == ThemeStyle.Luna -> Fixed.titleBtnLuna
+        l.style == ThemeStyle.Gel -> Fixed.titleBtnLuna
         l.dark -> Fixed.titleBtnAeroDark
         else -> Fixed.titleBtnAeroLight
     }
-    val glyph = if (l.style == ThemeStyle.Aero && !l.dark) Fixed.black else Fixed.white
+    val glyph = if (l.style == ThemeStyle.Glass && !l.dark) Fixed.black else Fixed.white
     val shape = RoundedCornerShape(l.radius)
     val top = if (pressed) base else brighter(base, 0.25f)
     val bottom = if (pressed) darker(base, 0.15f) else base
@@ -388,7 +388,7 @@ fun TitleIconButton(onClick: () -> Unit, modifier: Modifier = Modifier, content:
 /** The 2 px stripe on the front tab of luna and aero (`hover` in luna, `selection` in aero). */
 private fun Modifier.tabStripe(l: Luna): Modifier {
     if (l.bevel || l.flat) return this
-    val c = if (l.style == ThemeStyle.Luna) l.p.hover else l.p.selection
+    val c = if (l.style == ThemeStyle.Gel) l.p.hover else l.p.selection
     return this.drawWithContent {
         drawContent()
         drawRect(c, Offset.Zero, Size(size.width, 2.dp.toPx()))

@@ -52,7 +52,7 @@ internal class Look(val p: Palette, val style: ThemeStyle) {
     val chip get() = p.light.toArgb()
     val cardRes: Int
         get() = when (style) {
-            ThemeStyle.Classic -> R.drawable.widget_card_0
+            ThemeStyle.Bevel -> R.drawable.widget_card_0
             ThemeStyle.Material -> R.drawable.widget_card_24
             else -> R.drawable.widget_card_8
         }

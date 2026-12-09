@@ -31,21 +31,25 @@ import kotlin.math.sqrt
 /** Theme and mode are two separate settings (THEMING.md section 1). */
 enum class ThemeMode(val label: String) { Light("Light"), Dark("Dark") }
 
-/** The themes. [id] is what gets saved; an unknown id falls back to [Classic]. */
+/** The themes. [id] is what gets saved; an unknown id falls back to [Bevel]. The old ids classic, luna and aero still load. */
 enum class ThemeStyle(val id: String, val label: String) {
-    Classic("classic", "Windows Classic"),
-    Luna("luna", "Luna (XP style)"),
-    Aero("aero", "Aero (7 style)"),
+    Bevel("bevel", "Bevel"),
+    Gel("gel", "Gel"),
+    Glass("glass", "Glass"),
     Material("material", "Material You (flat)");
 
     companion object {
-        fun fromId(id: String?): ThemeStyle = entries.firstOrNull { it.id == id } ?: Classic
+        fun fromId(id: String?): ThemeStyle = entries.firstOrNull { it.id == id } ?: when (id) {
+            "luna" -> Gel
+            "aero" -> Glass
+            else -> Bevel
+        }
     }
 }
 
 data class AppTheme(
     val mode: ThemeMode = ThemeMode.Light,
-    val style: ThemeStyle = ThemeStyle.Classic,
+    val style: ThemeStyle = ThemeStyle.Bevel,
     /** Bottom tab bar shows text under the icons. */
     val tabLabels: Boolean = true,
     /** Multiplies all text sizes. */
@@ -122,7 +126,7 @@ class Luna(val style: ThemeStyle, val dark: Boolean, val p: Palette, val base: C
     val list: Color get() = p.window
     val text: Color get() = p.text
     val titleText: Color get() = p.titleText
-    val bevel: Boolean get() = style == ThemeStyle.Classic
+    val bevel: Boolean get() = style == ThemeStyle.Bevel
 
     /** The flat Material You theme: no edges or gradients, rounded shapes, filled buttons. */
     val flat: Boolean get() = style == ThemeStyle.Material
@@ -130,7 +134,7 @@ class Luna(val style: ThemeStyle, val dark: Boolean, val p: Palette, val base: C
     val buttonShape: androidx.compose.ui.graphics.Shape get() = if (flat) RoundedCornerShape(50) else RoundedCornerShape(radius)
 }
 
-val LocalLuna = staticCompositionLocalOf { Luna(ThemeStyle.Classic, false, Palettes.classicLight) }
+val LocalLuna = staticCompositionLocalOf { Luna(ThemeStyle.Bevel, false, Palettes.bevelLight) }
 
 fun buildLuna(t: AppTheme, ctx: android.content.Context? = null): Luna {
     val dark = t.mode == ThemeMode.Dark
@@ -229,8 +233,8 @@ fun withColour(original: Palette, style: ThemeStyle, dark: Boolean, colour: Colo
     p = p.copy(title1 = tint(original.title1), title2 = tint(original.title2), border = tint(original.border))
     fun worst(text: Color) = minOf(contrast(text, p.title1), contrast(text, p.title2))
     if (worst(p.titleText) < 3f) p = p.copy(titleText = if (worst(Fixed.white) >= worst(Fixed.black)) Fixed.white else Fixed.black)
-    val luna = style == ThemeStyle.Luna
-    val aero = style == ThemeStyle.Aero
+    val luna = style == ThemeStyle.Gel
+    val aero = style == ThemeStyle.Glass
     if (luna || aero) {
         val outline = if (luna) (if (dark) Fixed.lunaOutlineDark else Fixed.lunaOutlineLight) else original.dark
         val button = if (luna) Fixed.titleBtnLuna else if (dark) Fixed.titleBtnAeroDark else Fixed.titleBtnAeroLight

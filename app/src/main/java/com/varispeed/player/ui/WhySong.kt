@@ -94,6 +94,6 @@ fun WhySongDialog(player: Player, index: Int, title: String, onDismiss: () -> Un
                 else l.forEach { Text("• $it", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium) }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        confirmButton = { AppButton(onClick = onDismiss) { Text("Close") } },
     )
 }

@@ -92,7 +92,7 @@ Backups: v2 files use the new key; v1 backups (paths) are still importable.
 
 ## Theming
 
-The app follows `docs/theming/THEMING.md` with the values in `docs/theming/themes.json`: **Windows Classic**, **Luna (XP style)** and **Aero (7 style)**, each light and dark (Settings → Appearance; default Classic, light). Components only read the 17 semantic tokens. `tools/gen_palettes.py` regenerates `ThemePalettes.kt` and `res/values/colors.xml` from the JSON; `Theme.kt` and `ThemePalettes.kt` are the only files with colour literals. The home-screen widget follows the theme too.
+The app follows `docs/theming/THEMING.md` with the values in `docs/theming/themes.json`: **Bevel**, **Gel** and **Glass** (formerly Windows Classic, Luna and Aero; old saved settings still load), each light and dark (Settings → Appearance; default Bevel, light). Components only read the 17 semantic tokens. `tools/gen_palettes.py` regenerates `ThemePalettes.kt` and `res/values/colors.xml` from the JSON; `Theme.kt` and `ThemePalettes.kt` are the only files with colour literals. The home-screen widget follows the theme too.
 
 ## Update 6: downloads (yt-dlp)
 - Bundled yt-dlp + ffmpeg (youtubedl-android 0.18.1). Download audio from a link, a playlist/album, or a search (`ytsearch10:`). Works with YouTube / YT Music, SoundCloud, Bandcamp and other yt-dlp sites.
@@ -319,3 +319,7 @@ In the queue: **Undo** appears for a few seconds after you remove songs (one son
 ## Update 43: sort info under each entry
 
 When a list is sorted by something that isn't already on the row, a small accent-coloured line under each entry shows that value: the date added, length, year, play count, last played (date and time), file size, format, or track number for songs; and for albums, artists, folders and playlists the newest date added, total length, year, number of songs, total plays or last played. Sorting by title, artist or album adds nothing, since those are already shown.
+
+## Update 44: themes follow the updated Classic-Look
+
+The theme names and ids now match the updated Classic-Look spec: **Bevel** (was Classic), **Gel** (was Luna) and **Glass** (was Aero). A theme you already chose keeps working (saved `classic`, `luna` and `aero` ids map to the new ones). `docs/theming/THEMING.md` and `themes.json` are the new spec copies and the palettes were regenerated from them. The newer screens now use the themed controls too: the lyrics chooser and editor (themed buttons and text box), Why this song, the queue's selection and undo bars (raised panels) and the sort-info line (theme selection colour).

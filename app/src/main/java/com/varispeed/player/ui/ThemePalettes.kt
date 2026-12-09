@@ -54,7 +54,7 @@ object ThemeColours {
 }
 
 object Palettes {
-    val classicLight = Palette(
+    val bevelLight = Palette(
         face = Color(0xFFC0C0C0),
         window = Color(0xFFFFFFFF),
         text = Color(0xFF000000),
@@ -74,7 +74,7 @@ object Palettes {
         hover = Color(0xFFC0C0C0),
     )
 
-    val classicDark = Palette(
+    val bevelDark = Palette(
         face = Color(0xFF3C3C3C),
         window = Color(0xFF1E1E1E),
         text = Color(0xFFE4E4E4),
@@ -94,7 +94,7 @@ object Palettes {
         hover = Color(0xFF3C3C3C),
     )
 
-    val lunaLight = Palette(
+    val gelLight = Palette(
         face = Color(0xFFECE9D8),
         window = Color(0xFFFFFFFF),
         text = Color(0xFF000000),
@@ -114,7 +114,7 @@ object Palettes {
         hover = Color(0xFFF8B331),
     )
 
-    val lunaDark = Palette(
+    val gelDark = Palette(
         face = Color(0xFF37352E),
         window = Color(0xFF1F1E1A),
         text = Color(0xFFECE9DC),
@@ -134,7 +134,7 @@ object Palettes {
         hover = Color(0xFFC98F24),
     )
 
-    val aeroLight = Palette(
+    val glassLight = Palette(
         face = Color(0xFFF0F0F0),
         window = Color(0xFFFFFFFF),
         text = Color(0xFF000000),
@@ -154,7 +154,7 @@ object Palettes {
         hover = Color(0xFF3C7FB1),
     )
 
-    val aeroDark = Palette(
+    val glassDark = Palette(
         face = Color(0xFF2D2F33),
         window = Color(0xFF1B1D20),
         text = Color(0xFFE6E9EE),
@@ -175,8 +175,8 @@ object Palettes {
     )
 
     fun of(id: String, dark: Boolean): Palette = when (id) {
-        "luna" -> if (dark) lunaDark else lunaLight
-        "aero" -> if (dark) aeroDark else aeroLight
-        else -> if (dark) classicDark else classicLight
+        "gel" -> if (dark) gelDark else gelLight
+        "glass" -> if (dark) glassDark else glassLight
+        else -> if (dark) bevelDark else bevelLight
     }
 }
