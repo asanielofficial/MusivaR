@@ -130,6 +130,7 @@ class VarispeedApp : Application() {
     override fun onCreate() {
         super.onCreate()
         crossfader.start()
+        com.varispeed.player.playback.SilenceWatchdog(player, effects, volumeMixer, scope).start()
         replayGain.refresh()
         player.addListener(object : androidx.media3.common.Player.Listener {
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {

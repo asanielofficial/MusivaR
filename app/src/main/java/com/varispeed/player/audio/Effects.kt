@@ -46,6 +46,11 @@ class EffectsParams {
     private var src: AppSettings? = null
     @Volatile private var rgDb = 0.0
 
+    /** Uptime (ms) when audio with actual sound last went through the effects stage; read by the silence watchdog. */
+    @Volatile var lastSoundAt = 0L
+    /** Uptime (ms) when any audio last went through the effects stage. */
+    @Volatile var lastFedAt = 0L
+
     /** Sets the ReplayGain levelling for the current song and publishes it to the audio thread. */
     fun setReplayGain(db: Double) {
         if (db == rgDb) return
@@ -211,6 +216,22 @@ class EffectsProcessor(private val params: EffectsParams) : BaseAudioProcessor()
         seen = null
     }
 
+    /** Records (for the silence watchdog) whether this buffer carries any sound; looks at a sample of it only. */
+    private fun noteSound(b: ByteBuffer) {
+        val now = android.os.SystemClock.uptimeMillis()
+        params.lastFedAt = now
+        val d = b.duplicate().order(b.order())
+        var sound = false
+        if (pcm16) {
+            var i = d.position()
+            while (i + 1 < d.limit()) { if (d.getShort(i).toInt() != 0) { sound = true; break }; i += 14 }
+        } else {
+            var i = d.position()
+            while (i + 3 < d.limit()) { if (kotlin.math.abs(d.getFloat(i)) > 1e-6f) { sound = true; break }; i += 28 }
+        }
+        if (sound) params.lastSoundAt = now
+    }
+
     private fun refresh(fx: Fx) {
         seen = fx
         for (i in 0 until 5) {
@@ -247,6 +268,7 @@ class EffectsProcessor(private val params: EffectsParams) : BaseAudioProcessor()
         if (fx !== seen) refresh(fx)
         val n = inputBuffer.remaining()
         if (n == 0) return
+        noteSound(inputBuffer)
         val out = replaceOutputBuffer(n)
         if (fx.bypass) {
             out.put(inputBuffer)
