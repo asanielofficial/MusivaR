@@ -29,7 +29,7 @@ data class OnlineTrack(
     /** When it was saved, in epoch milliseconds (0 for songs saved before this was recorded). */
     val addedAt: Long = 0L,
 ) {
-    val watchUrl: String get() = "https://music.youtube.com/watch?v=$id"
+    val watchUrl: String get() = Stream.urlOf(id)
 
     /** Uses the downloaded file when it still exists, otherwise streams. */
     fun toMediaItem(): MediaItem {

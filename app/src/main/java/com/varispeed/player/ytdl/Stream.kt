@@ -25,8 +25,15 @@ object Stream {
     private val ID = Regex("""(?:[?&]v=|youtu\.be/|/shorts/)([A-Za-z0-9_-]{11})""")
     fun videoIdOf(url: String): String? = ID.find(url)?.groupValues?.get(1)
 
+    /** The id a library entry uses: a YouTube video id, or for other sites (SoundCloud, Bandcamp...) the page address itself. */
+    fun idOf(url: String): String? = videoIdOf(url)
+        ?: url.takeIf { it.startsWith("http") && !it.contains("youtube.com") && !it.contains("youtu.be") }?.substringBefore('?')?.substringBefore('#')
+
+    /** Page address yt-dlp reads for an id. */
+    fun urlOf(id: String): String = if (id.startsWith("http")) id else "https://music.youtube.com/watch?v=$id"
+
     /** Square art when known; otherwise the video's thumbnail (the art-track videos of YouTube Music are square art on black, which crops cleanly). */
-    fun thumbFor(id: String): String = thumbs[id] ?: "https://i.ytimg.com/vi/$id/mqdefault.jpg"
+    fun thumbFor(id: String): String = thumbs[id] ?: if (id.startsWith("http")) "" else "https://i.ytimg.com/vi/$id/mqdefault.jpg"
 
     fun peek(id: String): StreamInfo? = cache[id]?.takeIf { it.expiresAt > System.currentTimeMillis() }
 
@@ -39,13 +46,13 @@ object Stream {
         var last: Throwable? = null
         for (client in listOf(null, "tv,android_vr", "ios", "mweb,web_embedded")) {
             try {
-                val req = YoutubeDLRequest("https://music.youtube.com/watch?v=$id")
+                val req = YoutubeDLRequest(urlOf(id))
                 req.addOption("--no-playlist")
                 req.addOption("-f", "ba[ext=m4a]/ba/b")
                 req.addOption("-j")
                 req.addOption("--no-warnings")
                 if (client != null) req.addOption("--extractor-args", "youtube:player_client=$client")
-                val out = Ytdl.withUpdateRetry(ctx, { false }) { YoutubeDL.getInstance().execute(req, "mdl-stream-$id", noProgress).out }
+                val out = Ytdl.withUpdateRetry(ctx, { false }) { YoutubeDL.getInstance().execute(req, "mdl-stream-${id.hashCode()}", noProgress).out }
                 val line = out.lines().lastOrNull { it.trimStart().startsWith("{") } ?: error("No result")
                 val j = JSONObject(line)
                 var url = j.optString("url")

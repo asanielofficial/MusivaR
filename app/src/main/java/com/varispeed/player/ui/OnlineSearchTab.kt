@@ -46,6 +46,8 @@ import com.varispeed.player.ytdl.OnlineSection
 import com.varispeed.player.ytdl.OnlineTrack
 import com.varispeed.player.ytdl.Stream
 import com.varispeed.player.ytdl.isCollection
+import com.varispeed.player.ytdl.sectionsOf
+import com.varispeed.player.ytdl.SearchSource
 
 private fun fmt(sec: Int) = if (sec <= 0) "" else "%d:%02d".format(sec / 60, sec % 60)
 
@@ -121,7 +123,7 @@ fun OnlineSearchTab(search: OnlineSearch) {
                 else -> LazyColumn(Modifier.fillMaxSize()) {
                     items(detail.entries.size) { i ->
                         val e = detail.entries[i]
-                        val id = Stream.videoIdOf(e.url)
+                        val id = Stream.idOf(e.url)
                         val t = id?.let { lib.find(it) }
                         EntryRow(
                             (if (detail.isAlbum) "${i + 1}. " else "") + e.title,
@@ -142,11 +144,12 @@ fun OnlineSearchTab(search: OnlineSearch) {
         }
 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppTextField(search.query, { search.query = it }, "Search YouTube Music", Modifier.weight(1f))
+            AppTextField(search.query, { search.query = it }, "Search ${search.site.label}", Modifier.weight(1f))
+            SiteDropdown(search.site, { search.pickSite(it) })
             AppButton(onClick = { search.search() }, tonal = true, enabled = search.query.isNotBlank() && !search.loading) { Text("Search") }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OnlineSection.entries.forEach { s ->
+            sectionsOf(search.site).forEach { s ->
                 AppChoice(s.label, !search.showSaved && !search.showImport && search.section == s, {
                     val changed = search.section != s || search.showSaved || search.showImport
                     search.section = s
@@ -209,7 +212,7 @@ fun OnlineSearchTab(search: OnlineSearch) {
             search.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { AppSpinner() }
             search.error != null -> Text(search.error ?: "", Modifier.padding(12.dp))
             search.results.isEmpty() -> Column(Modifier.padding(12.dp)) {
-                Text("Search for songs, albums or playlists on YouTube Music.", style = MaterialTheme.typography.bodyMedium)
+                Text("Search ${search.site.label} for songs${if (sectionsOf(search.site).size > 1) ", albums or playlists" else ""}. Pick another site from the list next to the search box.", style = MaterialTheme.typography.bodyMedium)
                 if (search.recents.isNotEmpty()) {
                     Text("Recent searches", Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall)
                     search.recents.forEach { r ->
@@ -230,7 +233,7 @@ fun OnlineSearchTab(search: OnlineSearch) {
                             )
                         }
                     } else {
-                        val t = Stream.videoIdOf(e.url)?.let { lib.find(it) }
+                        val t = Stream.idOf(e.url)?.let { lib.find(it) }
                         EntryRow(e.title, sub, null) {
                             RowButtons(
                                 onPlay = { search.playEntry(search.results.filter { !isCollection(it.url) }, search.results.filter { !isCollection(it.url) }.indexOf(e)) },
@@ -292,6 +295,20 @@ private fun ImportPanel(search: OnlineSearch) {
         if (!imp.running && imp.failed.isNotEmpty()) {
             Text("Not found on YouTube Music:", style = MaterialTheme.typography.titleSmall)
             imp.failed.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+/** Drop-down that picks the site searches go to. */
+@Composable
+fun SiteDropdown(site: SearchSource, onPick: (SearchSource) -> Unit, modifier: Modifier = Modifier) {
+    var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    Box(modifier) {
+        AppButton(onClick = { open = true }) { Text(site.label + " ▾") }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            SearchSource.entries.forEach { s ->
+                androidx.compose.material3.DropdownMenuItem(text = { Text(s.label + if (s == site) "  ✓" else "") }, onClick = { open = false; onPick(s) })
+            }
         }
     }
 }

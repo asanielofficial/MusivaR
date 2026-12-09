@@ -21,10 +21,12 @@ class LookupEntry(
     val views: Long = -1L,
     /** Set for entries that came from a Spotify link; the audio is found on YouTube when downloading. */
     val sp: SpTrack? = null,
+    /** Cover image address when the site gave one. */
+    val thumb: String = "",
 )
 
 /** Where a plain search phrase is sent. */
-enum class SearchSource(val label: String) { YouTube("YouTube"), YouTubeMusic("YT Music"), SoundCloud("SoundCloud") }
+enum class SearchSource(val label: String) { YouTube("YouTube"), YouTubeMusic("YT Music"), SoundCloud("SoundCloud"), Bandcamp("Bandcamp") }
 
 class Lookup(val title: String, val isPlaylist: Boolean, val entries: List<LookupEntry>, val spotify: Boolean = false, val note: String? = null)
 
@@ -95,9 +97,10 @@ object Ytdl {
     fun looksLikeUrl(s: String) = s.contains("://") || s.startsWith("www.")
 
     /** Lists what a URL (video, playlist, album) or a search phrase would download, without downloading it. */
-    fun lookup(ctx: Context, input: String, source: SearchSource = SearchSource.YouTube, count: Int = 10, newestFirst: Boolean = false): Lookup {
+    fun lookup(ctx: Context, input: String, source: SearchSource = SearchSource.YouTube, count: Int = 10, newestFirst: Boolean = false, bandcampKind: String = "t"): Lookup {
         val text = input.trim()
         val isUrl = looksLikeUrl(text)
+        if (!isUrl && source == SearchSource.Bandcamp) return Bandcamp.search(text, count, bandcampKind)
         val target = when {
             isUrl -> text
             source == SearchSource.SoundCloud -> "scsearch$count:$text"
@@ -141,6 +144,7 @@ object Ytdl {
         uploader = j.optString("uploader").ifBlank { j.optString("channel") },
         durationSec = j.optDouble("duration", 0.0).let { if (it.isNaN()) 0 else it.toInt() },
         views = if (j.has("view_count") && !j.isNull("view_count")) j.optLong("view_count", -1L) else -1L,
+        thumb = j.optString("thumbnail").ifBlank { j.optJSONArray("thumbnails")?.let { a -> a.optJSONObject(a.length() - 1)?.optString("url") }.orEmpty() },
     )
 
     fun canUseSharedStorage() = android.os.Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()

@@ -118,10 +118,11 @@ fun DownloadsScreen(onBack: () -> Unit) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
                         AppTextField(input, { input = it }, "Link (YouTube, Spotify, …) or search words")
-                        Text("Search on", style = MaterialTheme.typography.bodySmall)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Search on", style = MaterialTheme.typography.bodySmall)
+                            SiteDropdown(source, { settings.dlSource = it.ordinal })
+                        }
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SearchSource.entries.forEach { s -> AppChoice(s.label, s == source, { settings.dlSource = s.ordinal }) }
-                            Text("·", Modifier.padding(horizontal = 2.dp))
                             listOf(10, 25, 50, 100, 250, 500, 1000).forEach { n -> AppChoice("$n results", settings.dlCount == n, { settings.dlCount = n }) }
                         }
                         if (source == SearchSource.YouTube) {

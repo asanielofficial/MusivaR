@@ -30,7 +30,15 @@ class OnlineDetail(val title: String, val url: String, val isAlbum: Boolean) {
     var error by mutableStateOf<String?>(null)
 }
 
-fun isCollection(url: String) = url.contains("/browse/") || url.contains("list=") || url.contains("/playlist")
+fun isCollection(url: String) = url.contains("/browse/") || url.contains("list=") || url.contains("/playlist") || url.contains("/album/") || url.contains("/sets/")
+
+/** Which result kinds each site's search offers. */
+fun sectionsOf(site: SearchSource): List<OnlineSection> = when (site) {
+    SearchSource.YouTubeMusic -> listOf(OnlineSection.Songs, OnlineSection.Albums, OnlineSection.Playlists, OnlineSection.Videos)
+    SearchSource.YouTube -> listOf(OnlineSection.Songs, OnlineSection.Playlists)
+    SearchSource.SoundCloud -> listOf(OnlineSection.Songs)
+    SearchSource.Bandcamp -> listOf(OnlineSection.Songs, OnlineSection.Albums)
+}
 
 /** State and actions of the Search tab: search YouTube Music, stream, save to the library, download. */
 @UnstableApi
@@ -40,6 +48,18 @@ class OnlineSearch(private val ctx: Context) {
 
     var query by mutableStateOf("")
     var section by mutableStateOf(OnlineSection.Songs)
+    var site by mutableStateOf(SearchSource.entries.getOrElse(app.prefs.getInt("online_site", SearchSource.YouTubeMusic.ordinal)) { SearchSource.YouTubeMusic })
+        private set
+
+    fun pickSite(s: SearchSource) {
+        if (s == site) return
+        site = s
+        app.prefs.edit().putInt("online_site", s.ordinal).apply()
+        if (section !in sectionsOf(s)) section = OnlineSection.Songs
+        showSaved = false; showImport = false
+        results = emptyList(); error = null; searched = ""
+        if (query.isNotBlank()) search()
+    }
     var showSaved by mutableStateOf(false)
     var showImport by mutableStateOf(false)
     var savedGroup by mutableStateOf("")
@@ -92,20 +112,29 @@ class OnlineSearch(private val ctx: Context) {
         searchJob?.cancel()
         val sec = section
         val lim = limit
+        val st = site
         searchJob = scope.launch {
             val r = withContext(Dispatchers.IO) {
                 runCatching {
-                    Ytdl.lookup(ctx, "https://music.youtube.com/search?q=" + URLEncoder.encode(q, "UTF-8") + "#" + sec.fragment, SearchSource.YouTube, lim)
+                    val enc = URLEncoder.encode(q, "UTF-8")
+                    when (st) {
+                        SearchSource.YouTubeMusic -> Ytdl.lookup(ctx, "https://music.youtube.com/search?q=$enc#${sec.fragment}", SearchSource.YouTube, lim)
+                        SearchSource.YouTube ->
+                            if (sec == OnlineSection.Playlists) Ytdl.lookup(ctx, "https://www.youtube.com/results?search_query=$enc&sp=EgIQAw%3D%3D", SearchSource.YouTube, lim)
+                            else Ytdl.lookup(ctx, q, SearchSource.YouTube, lim)
+                        SearchSource.SoundCloud -> Ytdl.lookup(ctx, q, SearchSource.SoundCloud, lim)
+                        SearchSource.Bandcamp -> Ytdl.lookup(ctx, q, SearchSource.Bandcamp, lim, bandcampKind = if (sec == OnlineSection.Albums) "a" else "t")
+                    }
                 }
             }
             loading = false
-            r.onSuccess { results = it.entries; searched = "$q|${sec.name}"; if (it.entries.isEmpty()) error = "Nothing found." }
+            r.onSuccess { results = it.entries; searched = "$q|${st.name}|${sec.name}"; if (it.entries.isEmpty()) error = "Nothing found." }
                 .onFailure { error = Ytdl.explain(it).lines().lastOrNull().orEmpty().ifBlank { "Search failed" } }
         }
     }
 
     fun open(e: LookupEntry) {
-        val d = OnlineDetail(e.title, e.url, e.url.contains("/browse/") || section == OnlineSection.Albums)
+        val d = OnlineDetail(e.title, e.url, isAlbumUrl(e.url) || section == OnlineSection.Albums)
         detail = d
         scope.launch {
             val r = withContext(Dispatchers.IO) { runCatching { Ytdl.lookup(ctx, e.url, SearchSource.YouTube, 1000) } }
@@ -117,8 +146,11 @@ class OnlineSearch(private val ctx: Context) {
 
     fun closeDetail() { detail = null }
 
+    private fun isAlbumUrl(u: String) = u.contains("/browse/") || u.contains("/album/")
+
     private fun trackOf(e: LookupEntry, album: String = "", no: Int = 0): OnlineTrack? {
-        val id = Stream.videoIdOf(e.url) ?: return null
+        val id = Stream.idOf(e.url) ?: return null
+        if (e.thumb.isNotBlank() && id.startsWith("http")) Stream.thumbs[id] = e.thumb
         return OnlineTrack(id, e.title, e.uploader.removeSuffix(" - Topic").trim(), album, e.durationSec, "", "", no)
     }
 
@@ -129,7 +161,7 @@ class OnlineSearch(private val ctx: Context) {
     private suspend fun expand(e: LookupEntry): Pair<List<LookupEntry>, String> {
         detail?.takeIf { it.url == e.url && !it.loading && it.entries.isNotEmpty() }?.let { return it.entries to (if (it.isAlbum) it.title else "") }
         val l = withContext(Dispatchers.IO) { Ytdl.lookup(ctx, e.url, SearchSource.YouTube, 1000) }
-        return l.entries to (if (e.url.contains("/browse/") || section == OnlineSection.Albums) e.title else "")
+        return l.entries to (if (isAlbumUrl(e.url) || section == OnlineSection.Albums) e.title else "")
     }
 
     private fun play(tracks: List<OnlineTrack>, start: Int) {
@@ -154,7 +186,7 @@ class OnlineSearch(private val ctx: Context) {
 
     fun playEntry(list: List<LookupEntry>, index: Int) {
         val tracks = list.mapNotNull { trackOf(it) }
-        val id = list.getOrNull(index)?.let { Stream.videoIdOf(it.url) }
+        val id = list.getOrNull(index)?.let { Stream.idOf(it.url) }
         val at = tracks.indexOfFirst { it.id == id }
         if (at >= 0) play(tracks, at)
     }

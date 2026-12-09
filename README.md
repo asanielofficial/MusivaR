@@ -327,3 +327,7 @@ The theme names and ids now match the updated Classic-Look spec: **Bevel** (was 
 ## Update 45: queue restore fix
 
 Fixed the queue not coming back after a restart. Since the online songs joined the library (Update 42) the restore could run while the list held only saved online songs, so it loaded a cut-down queue, or none, before your own songs had loaded. It now waits for the device's songs (with a short fallback for libraries that are online-only).
+
+## Update 46: search more sites
+
+The Search tab and the Download music screen now have a **site drop-down** (replacing the source buttons): **YT Music**, **YouTube**, **SoundCloud** and **Bandcamp**. In the Search tab the chosen site is remembered and decides which result kinds appear (YT Music: Songs, Albums, Playlists, Videos; YouTube: Songs, Playlists; SoundCloud: Songs; Bandcamp: Songs, Albums). Songs from SoundCloud and Bandcamp can be played, added to the library, favourited and downloaded like YouTube ones. In Download music the drop-down picks where typed searches go; pasted links from any site yt-dlp supports are still detected automatically. Bandcamp search reads Bandcamp's public search page, so it may need a fix if Bandcamp changes it.
