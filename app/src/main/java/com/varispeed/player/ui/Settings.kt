@@ -289,7 +289,8 @@ private fun BackupTab(onExport: () -> Unit, onImport: () -> Unit) {
         AppButton(onClick = onImport, Modifier.fillMaxWidth()) { Text("Import backup") }
         Text(
             "Importing merges: higher play counts win, newer last-played wins, existing playlists are left alone. " +
-                "Backups from earlier versions still import.",
+                "Backups from earlier versions still import. You can also pick a Musicolet backup (.zip) directly: its play counts, " +
+                "favorites and playlists are converted and merged.",
             style = MaterialTheme.typography.bodySmall,
         )
     }

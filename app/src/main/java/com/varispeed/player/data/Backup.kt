@@ -48,9 +48,11 @@ object Backup {
 
     /** Merges a backup into the database. Counts take the higher value, existing playlists are left alone. */
     suspend fun import(resolver: ContentResolver, uri: Uri, db: AppDatabase, songs: List<Song>, log: PlayLog, favorites: Favorites? = null): Pair<Int, Int> {
-        val text = resolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
+        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
             ?: error("Could not open the backup file")
-        val root = JSONObject(text)
+        // A Musicolet backup (.zip) is converted on the spot.
+        val root = if (MusicoletImport.looksLikeZip(bytes)) MusicoletImport.convert(bytes, java.io.File(System.getProperty("java.io.tmpdir") ?: "/data/local/tmp"))
+        else JSONObject(bytes.decodeToString())
 
         var statCount = 0
         val byPath = songs.associateBy { it.path }
