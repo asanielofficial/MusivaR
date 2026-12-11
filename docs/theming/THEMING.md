@@ -145,6 +145,27 @@ Fields, lists and trees are sunken. Menus, dialogs, window frames and table head
 - **Dialog:** `face`, raised edge, 5 px stripe inset 3 in `title1` (`glass`: `title2`).
 - **Tooltip:** light: `#ffffe1` with a black outline. Dark: `window` with a `border` outline.
 
+### Effects: gradients and overlays
+
+The gel and glass looks are built from a base fill plus a few translucent overlays. Their strengths are the
+`effects` in `themes.json` (defaults per style) and a theme file may override any of them in its own `effects`
+object. All eight names are optional; a value left out keeps the style's default. Radii are pixels (0 to 32), the
+rest are strengths from 0 to 1. Highlights and sheens are halved on dark palettes (`windowGradient` is not).
+
+| Effect | bevel | gel | glass | What it draws |
+| --- | --- | --- | --- | --- |
+| `radius` | 0 | 3 | 3 | Corner radius of buttons |
+| `titleRadius` | 0 | 7 | 6 | Rounded top corners of the caption bar |
+| `gloss` | 0 | 0.28 | 0.45 | White overlay on the upper half of buttons. Gel fades out over 55% of the height; glass is a hard edge at 50%. On glass caption bars `gloss` is the upper-half overlay |
+| `innerHighlight` | 0 | 0.55 | 0.7 | A 1 px white line just inside the top edge of buttons and caption bars (not on a pressed button) |
+| `glow` | 0 | 0.6 | 0.8 | Soft ring in the hover colour around a hovered button, about 6 px wide |
+| `titleSheen` | 0 | 0.18 | 0.4 | Gel: a white fade over the top 45% of the caption. Glass: two diagonal reflections, centred at 30% and 70% of the width (the second at 0.6 strength), brightest down the middle |
+| `windowSheen` | 0 | 0 | 0.22 | Glass: a white diagonal gradient from the top-left corner of the window body, fading out by 38% of the width |
+| `windowGradient` | 0 | 0.03 | 0.06 | The window face lightens by this fraction toward white at the top, reaching the plain face colour at 60% of the height |
+
+Draw order for a window: face colour, `windowGradient`, `windowSheen`, then the content. For a button: base gradient,
+`gloss`, `innerHighlight`, outline, `glow`. A press removes the highlight and cuts `gloss` to 30%.
+
 ## 5. Settings and menus
 
 - Save `theme` (string id), `darkMode` (boolean) and `colour` (string id). Load and apply them before the first window appears.
@@ -200,6 +221,7 @@ CSS for the bevel light button and field:
   applying any of it, and report unknown token names.
 - An `accent` colour sets `selection`, picks black or white for `selectionText` by contrast, and sets
   `wave` (`brighter(accent, 0.5)` in dark palettes).
+- A theme can carry its own `effects` (see section 4); validate names and ranges like colours.
 - Keep font size, typeface, corner radius and scrollbar width as settings next to the palettes.
 - A theme needs a light and a dark version. The built-in values in `themes.json` and in `classic_LookAndFeel.h`
   are checked against each other by the module's tests. Every other framework is generated from `themes.json`

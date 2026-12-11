@@ -73,7 +73,7 @@ class VarispeedApp : Application() {
 
     val queueStore: QueueStore by lazy { QueueStore(this, player, prefs, scope) }
 
-    val themeStore: ThemeStore by lazy { ThemeStore(prefs) }
+    val themeStore: ThemeStore by lazy { ThemeStore(prefs, filesDir) }
 
     val loudnessScanner: com.varispeed.player.playback.LoudnessScanner by lazy { com.varispeed.player.playback.LoudnessScanner(this, scope) }
 

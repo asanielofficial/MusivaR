@@ -102,7 +102,7 @@ private fun AppearanceTab(store: ThemeStore) {
         Text("Mode", style = MaterialTheme.typography.bodyMedium)
         ChipRow(ThemeMode.entries, t.mode, { it.label }) { store.update(t.copy(mode = it)); app.widgetUpdater.refresh() }
         Text("Theme", style = MaterialTheme.typography.bodyMedium)
-        ChipRow(ThemeStyle.entries, t.style, { it.label }) { store.update(t.copy(style = it)); app.widgetUpdater.refresh() }
+        ChipRow(ThemeStyle.entries, if (t.customId.isEmpty()) t.style else null, { it?.label.orEmpty() }) { it?.let { st -> store.update(t.copy(style = st, customId = "", custom = null)); app.widgetUpdater.refresh() } }
         if (t.style == ThemeStyle.Material) {
             Text(
                 "Material You takes its colours from your wallpaper on Android 12 and newer (a standard purple palette on older versions). Pick a Color below to override the accent.",
@@ -116,6 +116,7 @@ private fun AppearanceTab(store: ThemeStore) {
             style = MaterialTheme.typography.bodySmall,
         )
     }
+    CustomThemeSection(store)
     Section("Preview") { ThemePreview() }
 
     Section("Layout") {
@@ -123,6 +124,22 @@ private fun AppearanceTab(store: ThemeStore) {
         ToggleRow("Mini player", settings.showMiniPlayer, { settings.showMiniPlayer = it }, "The now-playing strip above the tab bar.")
         Text("Text size", style = MaterialTheme.typography.bodyMedium)
         ChipRow(listOf(0.85f, 1f, 1.15f, 1.3f), t.textScale, { "${(it * 100f).roundToInt()}%" }) { store.update(t.copy(textScale = it)) }
+        Text("Typeface", style = MaterialTheme.typography.bodyMedium)
+        ChipRow(FONTS, FONTS.firstOrNull { it.first == t.font } ?: FONTS.first(), { it.second }) { store.update(t.copy(font = it.first)) }
+        Text("List spacing", style = MaterialTheme.typography.bodyMedium)
+        ChipRow(listOf(0, 1, 2), settings.rowDensity, { listOf("Compact", "Normal", "Roomy")[it] }) { settings.rowDensity = it }
+    }
+
+    Section("Tabs") { TabLayoutEditor() }
+
+    Section("Now Playing") {
+        Text("Cover size", style = MaterialTheme.typography.bodyMedium)
+        ChipRow(listOf(60, 75, 90, 100), settings.npCoverPercent, { "$it%" }) { settings.npCoverPercent = it }
+        ToggleRow("Lyrics button", settings.npShowLyricsButton, { settings.npShowLyricsButton = it })
+        ToggleRow("Sleep timer button", settings.npShowSleepButton, { settings.npShowSleepButton = it })
+        ToggleRow("Shuffle and repeat buttons", settings.npShowShuffleRepeat, { settings.npShowShuffleRepeat = it })
+        ToggleRow("Speed and effects panel", settings.npShowEffects, { settings.npShowEffects = it }, "The varispeed dropdown under the buttons.")
+        ToggleRow("Elapsed and total time", settings.npShowSeekTimes, { settings.npShowSeekTimes = it })
     }
 
     Section("Lists") {
@@ -132,9 +149,33 @@ private fun AppearanceTab(store: ThemeStore) {
             ChipRow(listOf(36, 48, 64, 80), settings.artSize, { "$it" }) { settings.artSize = it }
         }
         ToggleRow("Show play counts and saved speed", settings.showPlayCounts, { settings.showPlayCounts = it })
-        Text("Opens on tab", style = MaterialTheme.typography.bodyMedium)
-        ChipRow(listOf(0, 1, 2, 3, 4, 5, 6), settings.startTab, { START_TABS[it] }) { settings.startTab = it }
     }
+}
+
+/** Reorder, hide and choose the first of the bottom tabs. */
+@Composable
+private fun TabLayoutEditor() {
+    val settings = LocalContext.current.app.settings
+    val order = remember(settings.tabOrder) {
+        val first = settings.tabOrder.split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it in 0..6 }.distinct()
+        first + (0..6).filter { it !in first }
+    }
+    val hidden = settings.tabHidden.split(',').mapNotNull { it.trim().toIntOrNull() }.toSet()
+    fun save(o: List<Int>, h: Set<Int>) { settings.tabOrder = o.joinToString(","); settings.tabHidden = h.joinToString(",") }
+    Text("Move tabs up or down and switch off the ones you don't use. At least one stays on.", style = MaterialTheme.typography.bodySmall)
+    order.forEachIndexed { i, id ->
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(START_TABS[id], Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium.copy(color = if (id in hidden) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f) else MaterialTheme.colorScheme.onSurface))
+            AppButton(onClick = { if (i > 0) save(order.toMutableList().also { it.add(i - 1, it.removeAt(i)) }, hidden) }, enabled = i > 0) { Text("↑") }
+            AppButton(onClick = { if (i < order.lastIndex) save(order.toMutableList().also { it.add(i + 1, it.removeAt(i)) }, hidden) }, enabled = i < order.lastIndex) { Text("↓") }
+            AppButton(onClick = {
+                val h = if (id in hidden) hidden - id else hidden + id
+                if (order.any { it !in h }) save(order, h)
+            }, toggled = id !in hidden) { Text(if (id in hidden) "Off" else "On") }
+        }
+    }
+    Text("Opens on tab", style = MaterialTheme.typography.bodyMedium)
+    ChipRow(order.filter { it !in hidden }, settings.startTab, { START_TABS[it] }) { settings.startTab = it }
 }
 
 

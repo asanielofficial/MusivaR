@@ -134,6 +134,58 @@ fun Modifier.bevelBorder(raised: Boolean, rings: Int = 2): Modifier {
     }
 }
 
+// ---- Effects (THEMING.md "Effects: gradients and overlays") -------------------------------------
+
+/** Gloss on the upper half and a 1 px highlight under the top edge of a button. A press cuts the gloss to 30% and drops the highlight. */
+private fun Modifier.glossOverlay(l: Luna, pressed: Boolean): Modifier {
+    val fx = l.fx
+    if (l.flat || (fx.gloss <= 0f && fx.innerHighlight <= 0f)) return this
+    val dim = if (l.dark) 0.5f else 1f
+    return drawBehind {
+        val a = (fx.gloss * dim * (if (pressed) 0.3f else 1f)).coerceIn(0f, 1f)
+        if (a > 0f) {
+            if (l.style == ThemeStyle.Glass) {
+                drawRect(Fixed.white.copy(alpha = a), size = Size(size.width, size.height * 0.5f))
+            } else {
+                val h = size.height * 0.55f
+                drawRect(Brush.verticalGradient(listOf(Fixed.white.copy(alpha = a), Fixed.white.copy(alpha = 0f)), startY = 0f, endY = h), size = Size(size.width, h))
+            }
+        }
+        if (!pressed && fx.innerHighlight > 0f) {
+            val one = 1.dp.toPx()
+            drawRect(Fixed.white.copy(alpha = (fx.innerHighlight * dim).coerceIn(0f, 1f)), Offset(one, one), Size((size.width - 2 * one).coerceAtLeast(0f), one))
+        }
+    }
+}
+
+/** A soft ring in the hover colour just inside a button that is pressed or switched on. */
+private fun Modifier.glowRing(l: Luna, on: Boolean): Modifier {
+    if (!on || l.flat || l.bevel || l.fx.glow <= 0f) return this
+    return drawWithContent {
+        drawContent()
+        val w = 1.5.dp.toPx()
+        val r = l.fx.radius.dp.toPx()
+        drawRoundRect(l.p.hover.copy(alpha = (l.fx.glow * 0.7f).coerceIn(0f, 1f)), Offset(w, w), Size(size.width - 2 * w, size.height - 2 * w), androidx.compose.ui.geometry.CornerRadius(r, r), style = Stroke(w))
+    }
+}
+
+/** The window face: the lighter-at-the-top gradient, and for glass the diagonal sheen from the top-left corner. */
+private fun Modifier.windowOverlay(l: Luna): Modifier {
+    val fx = l.fx
+    if (l.flat || (fx.windowGradient <= 0f && fx.windowSheen <= 0f)) return this
+    return drawBehind {
+        if (fx.windowGradient > 0f) {
+            val top = androidx.compose.ui.graphics.lerp(l.p.face, Fixed.white, fx.windowGradient.coerceIn(0f, 1f))
+            drawRect(Brush.verticalGradient(0f to top, 0.6f to l.p.face, 1f to l.p.face))
+        }
+        if (fx.windowSheen > 0f) {
+            val a = (fx.windowSheen * (if (l.dark) 0.5f else 1f)).coerceIn(0f, 1f)
+            val reach = size.width * 0.38f
+            drawRect(Brush.linearGradient(listOf(Fixed.white.copy(alpha = a), Fixed.white.copy(alpha = 0f)), start = Offset.Zero, end = Offset(reach, reach)))
+        }
+    }
+}
+
 /**
  * Raised surface: buttons and thumbs. bevel: `face` with a raised edge (pressed: sunken edge). luna and aero: a vertical
  * gradient `buttonTop` to `buttonBottom` (aero with the glass split) and an outline; pressed or toggled swaps and darkens it.
@@ -142,7 +194,7 @@ fun Modifier.bevelBorder(raised: Boolean, rings: Int = 2): Modifier {
 fun Modifier.raisedSurface(pressed: Boolean = false, shape: Shape? = null): Modifier {
     val l = LocalLuna.current
     val p = l.p
-    if (l.bevel) return this.background(p.face).bevelBorder(raised = !pressed)
+    if (l.bevel) return this.background(p.face).glossOverlay(l, pressed).bevelBorder(raised = !pressed)
     if (l.flat) {
         val fs = shape ?: l.buttonShape
         return this.clip(fs).background(if (pressed) p.selection else p.buttonTop)
@@ -161,7 +213,7 @@ fun Modifier.raisedSurface(pressed: Boolean = false, shape: Shape? = null): Modi
         l.dark -> Fixed.lunaOutlineDark
         else -> Fixed.lunaOutlineLight
     }
-    return this.clip(s).background(brush).border(1.dp, outline, s)
+    return this.clip(s).background(brush).glossOverlay(l, pressed).border(1.dp, outline, s).glowRing(l, pressed)
 }
 
 /** Flat `face` panel with a raised edge: menus, dialogs, window frames. */
@@ -191,10 +243,33 @@ fun Modifier.titleBar(): Modifier {
     if (l.flat) return this.background(p.title1)
     val brush = if (l.bevel) Brush.horizontalGradient(listOf(p.title1, p.title2)) else Brush.verticalGradient(listOf(p.title1, p.title2))
     var m = this.background(brush)
-    if (l.style == ThemeStyle.Glass) {
-        val a = if (l.dark) 0.08f else 0.35f
+    val fx = l.fx
+    val dim = if (l.dark) 0.5f else 1f
+    if (l.style != ThemeStyle.Bevel && (fx.gloss > 0f || fx.titleSheen > 0f || fx.innerHighlight > 0f)) {
         m = m.drawBehind {
-            drawRect(Fixed.white.copy(alpha = a), size = Size(size.width, size.height * 0.5f))
+            if (l.style == ThemeStyle.Glass) {
+                drawRect(Fixed.white.copy(alpha = (fx.gloss * dim).coerceIn(0f, 1f)), size = Size(size.width, size.height * 0.5f))
+                if (fx.titleSheen > 0f) {
+                    // Two soft diagonal reflections, brightest down the middle.
+                    for ((centre, scale) in listOf(0.30f to 1f, 0.70f to 0.6f)) {
+                        val x = centre * size.width
+                        val spread = 0.13f * size.width
+                        val lean = 0.1f * size.height
+                        val streak = Path().apply {
+                            moveTo(x - spread, size.height); lineTo(x - spread + lean, 0f); lineTo(x + spread + lean, 0f); lineTo(x + spread, size.height); close()
+                        }
+                        val peak = Fixed.white.copy(alpha = (fx.titleSheen * scale * dim * 0.7f).coerceIn(0f, 1f))
+                        drawPath(streak, Brush.horizontalGradient(0f to peak.copy(alpha = 0f), 0.5f to peak, 1f to peak.copy(alpha = 0f), startX = x - spread, endX = x + spread))
+                    }
+                }
+            } else if (fx.titleSheen > 0f) {
+                val h = size.height * 0.45f
+                drawRect(
+                    Brush.verticalGradient(listOf(Fixed.white.copy(alpha = (fx.titleSheen * dim).coerceIn(0f, 1f)), Fixed.white.copy(alpha = 0f)), startY = 0f, endY = h),
+                    size = Size(size.width, h),
+                )
+            }
+            if (fx.innerHighlight > 0f) drawRect(Fixed.white.copy(alpha = (fx.innerHighlight * dim).coerceIn(0f, 1f)), size = Size(size.width, 1.dp.toPx()))
         }
     }
     return m
@@ -205,7 +280,7 @@ fun Modifier.titleBar(): Modifier {
 fun AppBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val l = LocalLuna.current
     // Without this, text on a transparent Scaffold falls back to the root default (black), which is unreadable in dark mode.
-    Box(modifier.fillMaxSize().background(l.p.face)) {
+    Box(modifier.fillMaxSize().background(l.p.face).windowOverlay(l)) {
         CompositionLocalProvider(LocalContentColor provides l.p.text) { content() }
     }
 }

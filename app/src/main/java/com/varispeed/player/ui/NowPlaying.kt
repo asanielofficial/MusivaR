@@ -213,13 +213,13 @@ fun NowPlaying(
                             )
                         }
                     }
-                    TitleIconButton(onClick = { showLyrics = !showLyrics }) {
+                    if (app.settings.npShowLyricsButton) TitleIconButton(onClick = { showLyrics = !showLyrics }) {
                         Icon(
                             Icons.AutoMirrored.Filled.Notes, "Lyrics",
                             tint = if (showLyrics) MaterialTheme.colorScheme.primary else LocalContentColor.current,
                         )
                     }
-                    TitleIconButton(onClick = { showSleep = true }) { Icon(Icons.Filled.Bedtime, "Sleep timer") }
+                    if (app.settings.npShowSleepButton) TitleIconButton(onClick = { showSleep = true }) { Icon(Icons.Filled.Bedtime, "Sleep timer") }
                     TitleIconButton(onClick = { showQueue = true }) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "Queue") }
                     Box {
                         TitleIconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
@@ -277,7 +277,7 @@ fun NowPlaying(
                 },
                 contentAlignment = Alignment.Center,
             ) {
-                val side = minOf(maxWidth, maxHeight)
+                val side = minOf(maxWidth, maxHeight) * (app.settings.npCoverPercent.coerceIn(40, 100) / 100f)
                 if (showLyrics) LyricsView(ui)
                 else ui.item?.let { mi ->
                     ArtImage(
@@ -333,7 +333,7 @@ fun NowPlaying(
             val dur = ui.durationMs.coerceAtLeast(1L)
             val frac = drag ?: (ui.positionMs.toFloat() / dur).coerceIn(0f, 1f)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(formatTime((frac * dur).toLong()), Modifier.width(46.dp), style = MaterialTheme.typography.labelMedium)
+                if (app.settings.npShowSeekTimes) Text(formatTime((frac * dur).toLong()), Modifier.width(46.dp), style = MaterialTheme.typography.labelMedium)
                 AppSeekBar(
                     fraction = frac,
                     onChange = { drag = it },
@@ -345,7 +345,7 @@ fun NowPlaying(
                     markA = loopA?.let { it.toFloat() / dur },
                     markB = loopB?.let { it.toFloat() / dur },
                 )
-                Text(
+                if (app.settings.npShowSeekTimes) Text(
                     formatTime(ui.durationMs), Modifier.width(46.dp),
                     style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.End,
                 )
@@ -359,7 +359,7 @@ fun NowPlaying(
 
             // Transport
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                AppIconButton(onClick = { com.varispeed.player.playback.QueueOps.toggleShuffle(exoPlayer) }, selected = ui.shuffle) {
+                if (app.settings.npShowShuffleRepeat) AppIconButton(onClick = { com.varispeed.player.playback.QueueOps.toggleShuffle(exoPlayer) }, selected = ui.shuffle) {
                     Icon(
                         Icons.Filled.Shuffle, "Shuffle",
                         tint = when {
@@ -372,7 +372,7 @@ fun NowPlaying(
                 AppIconButton(onClick = { player.seekToPrevious() }) { Icon(Icons.Filled.SkipPrevious, "Previous", Modifier.size(28.dp)) }
                 PlayOrb(playing = ui.isPlaying, onClick = { if (ui.isPlaying) player.pause() else player.play() }, size = 64.dp)
                 AppIconButton(onClick = { player.seekToNext() }) { Icon(Icons.Filled.SkipNext, "Next", Modifier.size(28.dp)) }
-                AppIconButton(
+                if (app.settings.npShowShuffleRepeat) AppIconButton(
                     onClick = {
                         player.repeatMode = when (ui.repeatMode) {
                             Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
@@ -394,7 +394,7 @@ fun NowPlaying(
                 }
             }
 
-            EffectsDropdown(ui, tracker)
+            if (app.settings.npShowEffects) EffectsDropdown(ui, tracker)
         }
     }
     if (showSleep) SleepTimerDialog(timer, app.settings) { showSleep = false }

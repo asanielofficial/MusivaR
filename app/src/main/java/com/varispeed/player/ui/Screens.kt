@@ -90,6 +90,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import com.varispeed.player.app
@@ -119,6 +120,15 @@ private data class Group(
     val sortKey: String = title.lowercase(),
 ) {
     val searchKey: String = normalizeForSearch("$title $subtitle")
+}
+
+/** The tabs to show: [order] (comma-separated tab numbers) without the [hidden] ones, and without Search in offline mode. Never empty. */
+internal fun visibleTabs(order: String, hidden: String, offline: Boolean): List<Int> {
+    val all = (0..6).toList()
+    val first = order.split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it in all }.distinct()
+    val ordered = first + all.filter { it !in first }
+    val off = hidden.split(',').mapNotNull { it.trim().toIntOrNull() }.toSet()
+    return ordered.filter { it !in off && !(offline && it == 6) }.ifEmpty { listOf(0) }
 }
 
 private data class NavItem(val label: String, val icon: ImageVector)
@@ -151,7 +161,9 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
 
     val settings = ctx.app.settings
     val offline = settings.offlineMode
-    val nav = if (offline) NAV.dropLast(1) else NAV
+    // Which tabs show and in what order (Settings → Appearance → Tabs). `tab` below is always the tab's own number (0 Songs … 6 Search).
+    val shown = visibleTabs(settings.tabOrder, settings.tabHidden, offline)
+    val nav = shown.map { NAV[it] }
     // Saved online songs are part of the library; in the folder tree they sit under a virtual "Online music" folder, one subfolder per artist.
     val folderRoot = remember(localSongs) { commonRoot(localSongs) }
     val onlineTracks = ctx.app.onlineLibrary.tracks.toList()
@@ -178,8 +190,8 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
         if (settings.resumeQueue && currentSongs.isNotEmpty()) queueStore.restore(currentSongs)
     }
 
-    var tab by rememberSaveable { mutableIntStateOf(settings.startTab.coerceIn(0, nav.size - 1)) }
-    LaunchedEffect(offline) { if (offline && tab >= nav.size) tab = 0 }
+    var tab by rememberSaveable { mutableIntStateOf(settings.startTab.let { if (it in shown) it else shown.first() }) }
+    LaunchedEffect(shown) { if (tab !in shown) tab = shown.first() }
     var stack by remember { mutableStateOf(listOf<Detail>()) }
     var showPlayer by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
@@ -295,13 +307,13 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                     if (!imeVisible) Column {
                         if (settings.showMiniPlayer) MiniPlayer(ui) { showPlayer = true }
                         if (luna.enabled) {
-                            LunaTabBar(nav.map { it.label }, nav.map { it.icon }, tab, themeStore.theme.tabLabels) { i -> tab = i; stack = emptyList() }
+                            LunaTabBar(nav.map { it.label }, nav.map { it.icon }, shown.indexOf(tab).coerceAtLeast(0), themeStore.theme.tabLabels) { i -> tab = shown[i]; stack = emptyList() }
                         } else {
                             NavigationBar {
                                 nav.forEachIndexed { i, item ->
                                     NavigationBarItem(
-                                        selected = tab == i,
-                                        onClick = { tab = i; stack = emptyList() },
+                                        selected = tab == shown[i],
+                                        onClick = { tab = shown[i]; stack = emptyList() },
                                         icon = { Icon(item.icon, item.label) },
                                         label = if (themeStore.theme.tabLabels) ({ Text(item.label) }) else null,
                                     )
@@ -583,6 +595,7 @@ private fun GroupList(
                     leadingContent = if (showArt) ({ g.art?.let { ArtImage("alb${it.albumId}", it.uri, it.folder, settingsArt.dp) } }) else null,
                     colors = rowColors(),
                     modifier = Modifier
+                        .rowDensity()
                         .background(if (g.key in picked) LocalLuna.current.p.selection.copy(alpha = 0.35f) else Color.Transparent)
                         .combinedClickable(
                             onClick = { if (picked.isNotEmpty()) picked = if (g.key in picked) picked - g.key else picked + g.key else onClick(g) },
@@ -930,6 +943,7 @@ fun SongList(
                     },
                     colors = rowColors(),
                     modifier = Modifier
+                        .rowDensity()
                         .background(if (i in selected) luna.p.selection.copy(alpha = 0.35f) else Color.Transparent)
                         .combinedClickable(
                             onClick = { if (selecting) selected = if (i in selected) selected - i else selected + i else onPlay(i) },
@@ -1039,4 +1053,16 @@ fun SelectionBar(
         AppButton(onAll, contentPadding = pad) { Text("All", maxLines = 1) }
         AppButton(onClear, tonal = true, contentPadding = pad) { Text("✕", maxLines = 1) }
     }
+}
+
+/** List row spacing from Settings → Appearance → Lists: compact trims the empty padding, roomy adds some. */
+@Composable
+fun Modifier.rowDensity(): Modifier = when (LocalContext.current.app.settings.rowDensity) {
+    0 -> this.layout { m, c ->
+        val p = m.measure(c)
+        val cut = 6.dp.roundToPx().coerceAtMost(p.height / 4)
+        layout(p.width, p.height - 2 * cut) { p.place(0, -cut) }
+    }
+    2 -> this.padding(vertical = 6.dp)
+    else -> this
 }

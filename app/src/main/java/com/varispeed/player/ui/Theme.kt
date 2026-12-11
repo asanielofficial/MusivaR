@@ -56,11 +56,25 @@ data class AppTheme(
     val textScale: Float = 1f,
     /** The Color setting: id from [ThemeColours]. "default" keeps the theme's own colours. */
     val colour: String = "default",
+    /** Id of the user's own theme in use ("" = a built-in one); [custom] is that theme's current contents. */
+    val customId: String = "",
+    val custom: CustomTheme? = null,
+    /** Typeface for the whole app: default, serif, mono or rounded. */
+    val font: String = "default",
 )
 
-class ThemeStore(private val prefs: SharedPreferences) {
+class ThemeStore(private val prefs: SharedPreferences, filesDir: java.io.File) {
+    val customs = CustomThemes(java.io.File(filesDir, "themes.json"))
+
     var theme by mutableStateOf(load())
         private set
+
+    /** Re-reads the chosen custom theme (after it was edited, imported or deleted). */
+    fun refresh() {
+        val c = customs.find(theme.customId)
+        theme = if (theme.customId.isNotEmpty() && c == null) theme.copy(customId = "", custom = null) else theme.copy(custom = c)
+        if (theme.customId.isEmpty()) prefs.edit().putString("t_custom", "").apply()
+    }
 
     fun update(t: AppTheme) {
         theme = t
@@ -70,6 +84,8 @@ class ThemeStore(private val prefs: SharedPreferences) {
             .putString("colour", t.colour)
             .putBoolean("t_tablabels", t.tabLabels)
             .putFloat("t_textscale", t.textScale)
+            .putString("t_custom", t.customId)
+            .putString("t_font", t.font)
             .apply()
     }
 
@@ -81,6 +97,9 @@ class ThemeStore(private val prefs: SharedPreferences) {
             colour = ThemeColours.find(prefs.getString("colour", null)).id,
             tabLabels = prefs.getBoolean("t_tablabels", d.tabLabels),
             textScale = prefs.getFloat("t_textscale", d.textScale).coerceIn(0.8f, 1.4f),
+            customId = prefs.getString("t_custom", "").orEmpty().takeIf { customs.find(it) != null }.orEmpty(),
+            custom = customs.find(prefs.getString("t_custom", null)),
+            font = prefs.getString("t_font", "default") ?: "default",
         )
     }
 
@@ -119,7 +138,7 @@ fun isDarkPalette(p: Palette) =
 
 /** The resolved look handed to every component: the palette, the style that decides how edges are drawn, and the mode. */
 @Immutable
-class Luna(val style: ThemeStyle, val dark: Boolean, val p: Palette, val base: ColorScheme? = null) {
+class Luna(val style: ThemeStyle, val dark: Boolean, val p: Palette, val base: ColorScheme? = null, val fx: Effects = Effects.forStyle(style.id)) {
     /** Always true now: every theme is custom drawn. Kept so call sites read the same as before. */
     val enabled: Boolean get() = true
     val panel: Color get() = p.face
@@ -130,7 +149,7 @@ class Luna(val style: ThemeStyle, val dark: Boolean, val p: Palette, val base: C
 
     /** The flat Material You theme: no edges or gradients, rounded shapes, filled buttons. */
     val flat: Boolean get() = style == ThemeStyle.Material
-    val radius get() = if (bevel) 0.dp else if (flat) 14.dp else 3.dp
+    val radius get() = if (flat) 14.dp else fx.radius.dp
     val buttonShape: androidx.compose.ui.graphics.Shape get() = if (flat) RoundedCornerShape(50) else RoundedCornerShape(radius)
 }
 
@@ -140,15 +159,23 @@ fun buildLuna(t: AppTheme, ctx: android.content.Context? = null): Luna {
     val dark = t.mode == ThemeMode.Dark
     // With the Color setting at "default", Material widgets use the real (wallpaper) scheme; otherwise the palette decides.
     val base = if (t.style == ThemeStyle.Material && t.colour == "default") materialScheme(ctx, dark) else null
+    val c = t.custom
+    if (c != null) return Luna(ThemeStyle.fromId(c.base), dark, paletteFor(t, ctx), null, c.fx)
     return Luna(t.style, dark, paletteFor(t, ctx), base)
 }
 
 /** The palette for all three settings: mode, theme and Color. */
 fun paletteFor(t: AppTheme, ctx: android.content.Context? = null): Palette {
     val dark = t.mode == ThemeMode.Dark
-    val base = if (t.style == ThemeStyle.Material) materialPalette(materialScheme(ctx, dark)) else Palettes.of(t.style.id, dark)
-    val colour = ThemeColours.find(t.colour).value ?: return readable(base)
-    return readable(withColour(base, t.style, dark, colour))
+    val c = t.custom
+    val style = if (c != null) ThemeStyle.fromId(c.base) else t.style
+    val base = when {
+        c != null -> c.palette(dark)
+        t.style == ThemeStyle.Material -> materialPalette(materialScheme(ctx, dark))
+        else -> Palettes.of(t.style.id, dark)
+    }
+    val colour = ThemeColours.find(t.colour).value ?: return if (c != null) base else readable(base)
+    return readable(withColour(base, style, dark, colour))
 }
 
 /**
@@ -183,7 +210,7 @@ private fun linear(v: Float) = if (v <= 0.04045f) v / 12.92f else Math.pow(((v +
 /** WCAG relative luminance. */
 private fun relLum(c: Color) = 0.2126f * linear(c.red) + 0.7152f * linear(c.green) + 0.0722f * linear(c.blue)
 
-private fun contrast(a: Color, b: Color): Float {
+internal fun contrast(a: Color, b: Color): Float {
     val x = relLum(a); val y = relLum(b)
     return (maxOf(x, y) + 0.05f) / (minOf(x, y) + 0.05f)
 }
@@ -280,11 +307,33 @@ private fun schemeFor(l: Luna): ColorScheme {
     )
 }
 
+/** Typefaces the user can pick for the whole app. */
+val FONTS = listOf("default" to "Default", "serif" to "Serif", "mono" to "Monospace")
+
+private fun typographyFor(font: String): androidx.compose.material3.Typography {
+    val base = androidx.compose.material3.Typography()
+    val family = when (font) {
+        "serif" -> androidx.compose.ui.text.font.FontFamily.Serif
+        "mono" -> androidx.compose.ui.text.font.FontFamily.Monospace
+        else -> return base
+    }
+    return androidx.compose.material3.Typography(
+        displayLarge = base.displayLarge.copy(fontFamily = family), displayMedium = base.displayMedium.copy(fontFamily = family),
+        displaySmall = base.displaySmall.copy(fontFamily = family), headlineLarge = base.headlineLarge.copy(fontFamily = family),
+        headlineMedium = base.headlineMedium.copy(fontFamily = family), headlineSmall = base.headlineSmall.copy(fontFamily = family),
+        titleLarge = base.titleLarge.copy(fontFamily = family), titleMedium = base.titleMedium.copy(fontFamily = family),
+        titleSmall = base.titleSmall.copy(fontFamily = family), bodyLarge = base.bodyLarge.copy(fontFamily = family),
+        bodyMedium = base.bodyMedium.copy(fontFamily = family), bodySmall = base.bodySmall.copy(fontFamily = family),
+        labelLarge = base.labelLarge.copy(fontFamily = family), labelMedium = base.labelMedium.copy(fontFamily = family),
+        labelSmall = base.labelSmall.copy(fontFamily = family),
+    )
+}
+
 @Composable
 fun MusivaRTheme(store: ThemeStore, content: @Composable () -> Unit) {
     val t = store.theme
     val ctx = LocalContext.current
-    val luna = remember(t.mode, t.style, t.colour) { buildLuna(t, ctx) }
+    val luna = remember(t.mode, t.style, t.colour, t.custom) { buildLuna(t, ctx) }
     val scheme = remember(luna) { schemeFor(luna) }
     val dark = luna.dark
 
@@ -301,7 +350,8 @@ fun MusivaRTheme(store: ThemeStore, content: @Composable () -> Unit) {
     val density = remember(base, t.textScale) { Density(base.density, base.fontScale * t.textScale) }
     val shape = RoundedCornerShape(luna.radius)
     val shapes = Shapes(shape, shape, shape, shape, shape)
-    MaterialTheme(colorScheme = scheme, shapes = shapes) {
+    val typography = remember(t.font) { typographyFor(t.font) }
+    MaterialTheme(colorScheme = scheme, shapes = shapes, typography = typography) {
         CompositionLocalProvider(LocalLuna provides luna, LocalDensity provides density) { content() }
     }
 }

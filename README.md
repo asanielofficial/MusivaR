@@ -341,3 +341,14 @@ The APK is now named `MusivaR-<version>.apk` (for example `MusivaR-0.6.120.apk`)
 ## Update 48: import Musicolet backups directly
 
 Settings → Backup → **Import backup** now accepts a Musicolet backup `.zip` as it is. The app decrypts it, then merges play counts and last-played times (by title + artist), favorite songs and playlists (matched to your files by path) the same way as a normal MusivaR backup: higher counts win and existing playlists are left alone.
+
+## Update 49: make the whole UI yours
+
+**Theming follows the latest Classic-Look.** `docs/theming/THEMING.md` and `themes.json` are the new copies, including the *Effects* section. Gel and Glass now draw the gloss on buttons, the 1 px top highlight, the title-bar sheen (Glass: two diagonal reflections), the window gradient and the Glass window sheen. A pressed or switched-on button gets the glow ring (touch has no hover).
+
+**Your own themes** (Settings → Appearance → Your themes): New theme, Duplicate, Delete, Import file and Export. A theme starts from Bevel, Gel or Glass and can override the accent, any of the 17 colours (separately for light and dark) and the effects (corner radius, gloss, top highlight, glow, title-bar sheen, window sheen, window gradient). The editor has a colour picker (hue, saturation, brightness, hex) and everything previews live in the whole app. Themes are stored in `themes.json` in the Classic-Look theme-file format, so theme files can be shared with other Classic-Look apps; a file with an unknown token or a bad value is refused whole, with the reason. (`titleRadius` is kept in files but not used, because the top bars are full screen.)
+
+**Layout and density:**
+- Tabs: reorder (↑ ↓), switch off any you don't use, pick the start tab.
+- Typeface: default, serif or monospace; list spacing: compact, normal or roomy (next to the existing text size, art size and mini player options).
+- Now Playing: cover size (60 to 100%), and show or hide the lyrics button, sleep timer button, shuffle and repeat, the speed and effects panel and the elapsed/total time.

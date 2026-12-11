@@ -53,6 +53,21 @@ class AppSettings(private val prefs: SharedPreferences) {
     /** Cover thumbnail size in lists, in dp. */
     var artSize by PrefInt(prefs, "s_art_size", 48)
 
+    /** Order of the bottom tabs as comma-separated tab numbers (0 Songs … 6 Search), and the ones switched off. */
+    var tabOrder by PrefString(prefs, "s_tab_order", "0,1,2,3,4,5,6")
+    var tabHidden by PrefString(prefs, "s_tab_hidden", "")
+
+    /** Row spacing in lists: 0 compact, 1 normal, 2 roomy. */
+    var rowDensity by PrefInt(prefs, "s_density", 1)
+
+    /** Now Playing: cover size in percent of the free space, and which parts show. */
+    var npCoverPercent by PrefInt(prefs, "np_cover", 100)
+    var npShowEffects by PrefBool(prefs, "np_effects", true)
+    var npShowShuffleRepeat by PrefBool(prefs, "np_shufrep", true)
+    var npShowLyricsButton by PrefBool(prefs, "np_lyrics_btn", true)
+    var npShowSleepButton by PrefBool(prefs, "np_sleep_btn", true)
+    var npShowSeekTimes by PrefBool(prefs, "np_times", true)
+
     /** The small now-playing strip above the tab bar. */
     var showMiniPlayer by PrefBool(prefs, "s_mini", true)
 
