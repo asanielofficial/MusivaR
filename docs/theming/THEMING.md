@@ -149,8 +149,8 @@ Fields, lists and trees are sunken. Menus, dialogs, window frames and table head
 
 The gel and glass looks are built from a base fill plus a few translucent overlays. Their strengths are the
 `effects` in `themes.json` (defaults per style) and a theme file may override any of them in its own `effects`
-object. All eight names are optional; a value left out keeps the style's default. Radii are pixels (0 to 32), the
-rest are strengths from 0 to 1. Highlights and sheens are halved on dark palettes (`windowGradient` is not).
+object. All fifteen names are optional; a value left out keeps the style's default. Radii are pixels (0 to 32), the
+rest are strengths from 0 to 1. Highlights, glosses, rims and sheens are halved on dark palettes (the window gradient, selection lift, sink, outline, inactive mix and field shade are not).
 
 | Effect | bevel | gel | glass | What it draws |
 | --- | --- | --- | --- | --- |
@@ -162,9 +162,61 @@ rest are strengths from 0 to 1. Highlights and sheens are halved on dark palette
 | `titleSheen` | 0 | 0.18 | 0.4 | Gel: a white fade over the top 45% of the caption. Glass: two diagonal reflections, centred at 30% and 70% of the width (the second at 0.6 strength), brightest down the middle |
 | `windowSheen` | 0 | 0 | 0.22 | Glass: a white diagonal gradient from the top-left corner of the window body, fading out by 38% of the width |
 | `windowGradient` | 0 | 0.03 | 0.06 | The window face lightens by this fraction toward white at the top, reaching the plain face colour at 60% of the height |
+| `selectionLift` | 0 | 0.18 | 0.1 | The top of a selection is `brighter(base, selectionLift)` (0: no change) |
+| `selectionSink` | 0 | 0.12 | 0.15 | The bottom is `darker(base, selectionSink)` (0: no change) |
+| `selectionOutline` | 0 | 0.4 | 0.4 | The 1 px outline is `darker(base, selectionOutline)`; 0 draws none. Inactive selections use 0.625 of it |
+| `selectionRim` | 0 | 0.33 | 0.32 | White strength of the top line (gel) or the rim just inside the edge (glass) |
+| `selectionGloss` | 0 | 0 | 0.27 | White strength over the upper half of a selection |
+| `inactiveSelection` | 0.55 | 0.55 | 0.55 | How far a selection without focus is mixed toward `face` |
+| `fieldShade` | 0 | 0.08 | 0.08 | Shadow inside the top edge of lists, fields and menus (times 3.75 on dark palettes, at most 1) |
 
 Draw order for a window: face colour, `windowGradient`, `windowSheen`, then the content. For a button: base gradient,
 `gloss`, `innerHighlight`, outline, `glow`. A press removes the highlight and cuts `gloss` to 30%.
+
+### Selection and backgrounds
+
+Selection highlights use the `selection` colour in every style; the effects above decide the look. Every port computes
+the same numbers with `selectionLook(palette, active)`, and the JUCE module dumps them for every theme, mode and
+colour into `golden.json` so each port can be tested against them:
+
+```
+base      = active ? selection : mix(withMultipliedSaturation(selection, 0.3), face, inactiveSelection)
+top       = selectionLift > 0 ? brighter(base, selectionLift) : base
+bottom    = selectionSink > 0 ? darker(base, selectionSink)   : base
+outline   = darker(base, selectionOutline * (active ? 1 : 0.625))     (drawn only if selectionOutline > 0)
+rimAlpha  = selectionRim   * (dark palette ? 0.5 : 1)
+glossAlpha= selectionGloss * (dark palette ? 0.5 : 1)
+```
+
+`mix(a, b, t)` is `a + (b - a) * t` per channel in single precision, rounded to the nearest whole number (halves away
+from zero). `darker(c, a)` is `c / (1 + a)` per channel, truncated. Draw: fill a rounded rectangle (corner `radius`,
+inset 0.5 px) with the top-to-bottom gradient; add the gloss as white over the upper half; add the rim (glass: a 1 px
+rounded line 1 px inside the edge; gel: a 1 px line along the top between the corners); then the outline. With
+every strength at 0 the result is a flat fill, which is how bevel looks. The table below gives the defaults' character.
+
+| Style | Selected row, menu item or bar |
+| --- | --- |
+| bevel | Flat fill |
+| gel | Soft gradient, a thin outline and a light line along the top |
+| glass | Glossy two-tone with a rim and an outline |
+
+Progress-bar blocks and the filled part of a slider are drawn the same way, so they follow the style too.
+
+**Inactive selection.** A list or window that does not have focus shows its selection muted: `selection` with its
+saturation cut to 30% and mixed toward `face` by `inactiveSelection`, drawn in every style with `text` as the text
+colour. In gel and glass it keeps the gradient and a lighter outline.
+
+**Tabs.** Bevel tabs are flat with a bevelled edge. In gel and glass the tab has rounded top corners (`radius`); the
+front tab is `face` lightened toward the top by `windowGradient` × 6 and carries a 4 px selection bar along its top
+edge, the other tabs shade from `light` down 5%, and a hovered tab gets the bar in the inactive colour.
+
+**Checked state.** Gel and glass tick marks use `darker(selection, 0.3)` and the radio dot is a selection gradient
+from `brighter(selection, 0.25)` to `darker(selection, 0.3)`. Bevel keeps `text`.
+
+**Backgrounds of lists, fields, combo boxes and menus.** The `window` colour, plus a 6 px shadow just inside the top
+edge, black at `fieldShade` (times 3.75 on dark palettes), so the control reads as sunken.
+Menus also get a `border` outline and a soft drop shadow in the web version. The window body background is the
+`face` colour with the `windowGradient` and `windowSheen` overlays (see Effects).
 
 ## 5. Settings and menus
 

@@ -136,6 +136,55 @@ fun Modifier.bevelBorder(raised: Boolean, rings: Int = 2): Modifier {
 
 // ---- Effects (THEMING.md "Effects: gradients and overlays") -------------------------------------
 
+/** Numbers for a selection highlight, as THEMING.md "Selection and backgrounds" computes them. */
+class SelectionLook(val top: Color, val bottom: Color, val outline: Color?, val rimAlpha: Float, val glossAlpha: Float)
+
+private fun desaturate(c: Color, k: Float): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(android.graphics.Color.rgb((c.red * 255f + 0.5f).toInt(), (c.green * 255f + 0.5f).toInt(), (c.blue * 255f + 0.5f).toInt()), hsv)
+    hsv[1] *= k
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
+fun selectionLook(l: Luna, active: Boolean = true): SelectionLook {
+    val fx = l.fx
+    val p = l.p
+    val base = if (active) p.selection else androidx.compose.ui.graphics.lerp(desaturate(p.selection, 0.3f), p.face, fx.inactiveSelection)
+    val dim = if (l.dark) 0.5f else 1f
+    return SelectionLook(
+        top = if (fx.selectionLift > 0f) brighter(base, fx.selectionLift) else base,
+        bottom = if (fx.selectionSink > 0f) darker(base, fx.selectionSink) else base,
+        outline = if (fx.selectionOutline > 0f) darker(base, fx.selectionOutline * (if (active) 1f else 0.625f)) else null,
+        rimAlpha = fx.selectionRim * dim,
+        glossAlpha = fx.selectionGloss * dim,
+    )
+}
+
+/** A selected row, tab, bar or filled part of a slider: gradient, gloss over the upper half, rim, outline (flat fill when all strengths are 0). */
+fun Modifier.selectionFill(l: Luna, shape: Shape = RectangleShape, active: Boolean = true): Modifier {
+    if (l.flat) return this.background(l.p.selection, shape)
+    val look = selectionLook(l, active)
+    val glass = l.style == ThemeStyle.Glass
+    return this.clip(shape).drawBehind {
+        val r = l.fx.radius.dp.toPx()
+        val corner = androidx.compose.ui.geometry.CornerRadius(r, r)
+        val half = 0.5.dp.toPx()
+        val inset = Size((size.width - 2 * half).coerceAtLeast(0f), (size.height - 2 * half).coerceAtLeast(0f))
+        drawRoundRect(Brush.verticalGradient(listOf(look.top, look.bottom)), Offset(half, half), inset, corner)
+        if (look.glossAlpha > 0f) drawRect(Fixed.white.copy(alpha = look.glossAlpha.coerceIn(0f, 1f)), Offset(half, half), Size(inset.width, inset.height / 2f))
+        if (look.rimAlpha > 0f) {
+            val a = Fixed.white.copy(alpha = look.rimAlpha.coerceIn(0f, 1f))
+            if (glass) {
+                val one = 1.dp.toPx()
+                drawRoundRect(a, Offset(one + half, one + half), Size((size.width - 2 * one - 2 * half).coerceAtLeast(0f), (size.height - 2 * one - 2 * half).coerceAtLeast(0f)), corner, style = Stroke(one))
+            } else {
+                drawRect(a, Offset(r, half), Size((size.width - 2 * r).coerceAtLeast(0f), 1.dp.toPx()))
+            }
+        }
+        look.outline?.let { drawRoundRect(it, Offset(half, half), inset, corner, style = Stroke(1.dp.toPx())) }
+    }
+}
+
 /** Gloss on the upper half and a 1 px highlight under the top edge of a button. A press cuts the gloss to 30% and drops the highlight. */
 private fun Modifier.glossOverlay(l: Luna, pressed: Boolean): Modifier {
     val fx = l.fx
@@ -229,7 +278,13 @@ fun Modifier.raisedPanel(shape: Shape = RectangleShape): Modifier {
 fun Modifier.sunkenPanel(shape: Shape = RectangleShape): Modifier {
     val l = LocalLuna.current
     if (l.flat) return this.clip(if (shape == RectangleShape) RoundedCornerShape(l.radius) else shape).background(l.p.window)
-    return this.clip(shape).background(l.p.window).bevelBorder(raised = false)
+    val shade = (l.fx.fieldShade * (if (l.dark) 3.75f else 1f)).coerceIn(0f, 1f)
+    return this.clip(shape).background(l.p.window).then(
+        if (shade > 0f) Modifier.drawBehind {
+            val h = 6.dp.toPx().coerceAtMost(size.height)
+            drawRect(Brush.verticalGradient(listOf(Fixed.black.copy(alpha = shade), Fixed.black.copy(alpha = 0f)), startY = 0f, endY = h), size = Size(size.width, h))
+        } else Modifier,
+    ).bevelBorder(raised = false)
 }
 
 /**
@@ -406,7 +461,7 @@ fun AppSlider(
             val l = LocalLuna.current
             val trackShape = if (l.flat) RoundedCornerShape(50) else RectangleShape
             Box(Modifier.fillMaxWidth().height(if (l.flat) 8.dp else 6.dp).clip(trackShape).background(if (l.flat) l.p.light else l.p.window)) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(frac.coerceIn(0f, 1f)).background(if (l.flat) l.p.wave else l.p.selection))
+                Box(Modifier.fillMaxHeight().fillMaxWidth(frac.coerceIn(0f, 1f)).then(if (l.flat) Modifier.background(l.p.wave) else Modifier.selectionFill(l)))
                 Box(Modifier.fillMaxSize().bevelBorder(raised = false))
             }
         },
@@ -460,13 +515,22 @@ fun TitleIconButton(onClick: () -> Unit, modifier: Modifier = Modifier, content:
     ) { CompositionLocalProvider(LocalContentColor provides glyph) { content() } }
 }
 
-/** The 2 px stripe on the front tab of luna and aero (`hover` in luna, `selection` in aero). */
+/** Front tab: `face` lightened toward the top by windowGradient x 6 (gel and glass); back tabs: `light` shaded 5% darker. */
+private fun Modifier.tabBackground(l: Luna, on: Boolean): Modifier {
+    val p = l.p
+    if (l.bevel || l.flat) return this.background(if (on) p.face else p.light)
+    if (!on) return this.background(androidx.compose.ui.graphics.lerp(p.light, Fixed.black, 0.05f))
+    val top = androidx.compose.ui.graphics.lerp(p.face, Fixed.white, (l.fx.windowGradient * 6f).coerceIn(0f, 1f))
+    return this.background(Brush.verticalGradient(listOf(top, p.face)))
+}
+
+/** The 4 px `selection` bar along the top of the front tab (gel and glass). */
 private fun Modifier.tabStripe(l: Luna): Modifier {
     if (l.bevel || l.flat) return this
-    val c = if (l.style == ThemeStyle.Gel) l.p.hover else l.p.selection
+    val c = l.p.selection
     return this.drawWithContent {
         drawContent()
-        drawRect(c, Offset.Zero, Size(size.width, 2.dp.toPx()))
+        drawRect(c, Offset.Zero, Size(size.width, 4.dp.toPx()))
     }
 }
 
@@ -511,7 +575,7 @@ fun LunaTabBar(labels: List<String>, icons: List<ImageVector>, selected: Int, sh
                 Modifier
                     .weight(1f)
                     .height(if (showLabels) 52.dp else 40.dp)
-                    .background(if (on) p.face else p.light)
+                    .tabBackground(l, on)
                     .bevelBorder(raised = true)
                     .then(if (on) Modifier.tabStripe(l) else Modifier)
                     .clickable(role = Role.Tab) { onSelect(i) },
@@ -551,7 +615,7 @@ fun AppToggle(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier 
             .clickable(role = Role.Checkbox) { onChange(!checked) },
         contentAlignment = Alignment.Center,
     ) {
-        if (checked) Icon(Icons.Filled.Check, "On", Modifier.size(16.dp), tint = l.p.text)
+        if (checked) Icon(Icons.Filled.Check, "On", Modifier.size(16.dp), tint = if (l.bevel) l.p.text else darker(l.p.selection, 0.3f))
     }
 }
 
@@ -591,7 +655,7 @@ fun AppTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifi
                     .padding(end = 2.dp)
                     .height(if (l.flat) 36.dp else if (on) 38.dp else 35.dp)
                     .clip(if (l.flat) RoundedCornerShape(50) else RoundedCornerShape(topStart = l.radius, topEnd = l.radius))
-                    .background(if (l.flat) (if (on) p.selection else Color.Transparent) else if (on) p.face else p.light)
+                    .then(if (l.flat) Modifier.background(if (on) p.selection else Color.Transparent) else Modifier.tabBackground(l, on))
                     .bevelBorder(raised = true)
                     .then(if (on) Modifier.tabStripe(l) else Modifier)
                     .clickable(role = Role.Tab) { onSelect(i) }
@@ -649,7 +713,7 @@ fun AppSeekBar(
         contentAlignment = Alignment.CenterStart,
     ) {
         Box(Modifier.fillMaxWidth().height(if (l.flat) 10.dp else 8.dp).clip(if (l.flat) RoundedCornerShape(50) else RectangleShape).background(if (l.flat) l.p.light else l.p.window)) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).background(if (l.flat) l.p.wave else l.p.selection))
+            Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).then(if (l.flat) Modifier.background(l.p.wave) else Modifier.selectionFill(l)))
             Box(Modifier.fillMaxSize().bevelBorder(raised = false))
         }
         listOf(markA, markB).forEach { m ->

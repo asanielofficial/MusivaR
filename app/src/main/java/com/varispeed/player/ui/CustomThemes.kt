@@ -6,27 +6,42 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/** The gradients and overlays of THEMING.md "Effects". Radii are pixels (0..32), the rest are strengths (0..1). */
+/**
+ * The gradients and overlays of THEMING.md "Effects". Radii are pixels (0..32), the rest are strengths (0..1).
+ * The last seven decide how selections, tabs and field backgrounds look.
+ */
 data class Effects(
     val radius: Float, val titleRadius: Float, val gloss: Float, val innerHighlight: Float,
     val glow: Float, val titleSheen: Float, val windowSheen: Float, val windowGradient: Float,
+    val selectionLift: Float = 0f, val selectionSink: Float = 0f, val selectionOutline: Float = 0f, val selectionRim: Float = 0f,
+    val selectionGloss: Float = 0f, val inactiveSelection: Float = 0.55f, val fieldShade: Float = 0f,
 ) {
     fun get(name: String): Float = when (name) {
         "radius" -> radius; "titleRadius" -> titleRadius; "gloss" -> gloss; "innerHighlight" -> innerHighlight
-        "glow" -> glow; "titleSheen" -> titleSheen; "windowSheen" -> windowSheen; else -> windowGradient
+        "glow" -> glow; "titleSheen" -> titleSheen; "windowSheen" -> windowSheen; "windowGradient" -> windowGradient
+        "selectionLift" -> selectionLift; "selectionSink" -> selectionSink; "selectionOutline" -> selectionOutline
+        "selectionRim" -> selectionRim; "selectionGloss" -> selectionGloss; "inactiveSelection" -> inactiveSelection
+        else -> fieldShade
     }
 
     fun with(name: String, v: Float): Effects = when (name) {
         "radius" -> copy(radius = v); "titleRadius" -> copy(titleRadius = v); "gloss" -> copy(gloss = v)
         "innerHighlight" -> copy(innerHighlight = v); "glow" -> copy(glow = v); "titleSheen" -> copy(titleSheen = v)
-        "windowSheen" -> copy(windowSheen = v); else -> copy(windowGradient = v)
+        "windowSheen" -> copy(windowSheen = v); "windowGradient" -> copy(windowGradient = v)
+        "selectionLift" -> copy(selectionLift = v); "selectionSink" -> copy(selectionSink = v)
+        "selectionOutline" -> copy(selectionOutline = v); "selectionRim" -> copy(selectionRim = v)
+        "selectionGloss" -> copy(selectionGloss = v); "inactiveSelection" -> copy(inactiveSelection = v)
+        else -> copy(fieldShade = v)
     }
 
     companion object {
-        val NAMES = listOf("radius", "titleRadius", "gloss", "innerHighlight", "glow", "titleSheen", "windowSheen", "windowGradient")
+        val NAMES = listOf(
+            "radius", "titleRadius", "gloss", "innerHighlight", "glow", "titleSheen", "windowSheen", "windowGradient",
+            "selectionLift", "selectionSink", "selectionOutline", "selectionRim", "selectionGloss", "inactiveSelection", "fieldShade",
+        )
         val None = Effects(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
-        val Gel = Effects(3f, 7f, 0.28f, 0.55f, 0.6f, 0.18f, 0f, 0.03f)
-        val Glass = Effects(3f, 6f, 0.45f, 0.7f, 0.8f, 0.4f, 0.22f, 0.06f)
+        val Gel = Effects(3f, 7f, 0.28f, 0.55f, 0.6f, 0.18f, 0f, 0.03f, 0.18f, 0.12f, 0.4f, 0.33f, 0f, 0.55f, 0.08f)
+        val Glass = Effects(3f, 6f, 0.45f, 0.7f, 0.8f, 0.4f, 0.22f, 0.06f, 0.1f, 0.15f, 0.4f, 0.32f, 0.27f, 0.55f, 0.08f)
         fun forStyle(id: String) = when (id) { "gel" -> Gel; "glass" -> Glass; else -> None }
         fun max(name: String) = if (name == "radius" || name == "titleRadius") 32f else 1f
     }

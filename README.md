@@ -352,3 +352,7 @@ Settings → Backup → **Import backup** now accepts a Musicolet backup `.zip` 
 - Tabs: reorder (↑ ↓), switch off any you don't use, pick the start tab.
 - Typeface: default, serif or monospace; list spacing: compact, normal or roomy (next to the existing text size, art size and mini player options).
 - Now Playing: cover size (60 to 100%), and show or hide the lyrics button, sleep timer button, shuffle and repeat, the speed and effects panel and the elapsed/total time.
+
+## Update 50: selection and background looks (Classic-Look update)
+
+Follows the two new upstream commits (selection and background looks, effects now fifteen). Gel and Glass now draw selections as the spec describes: a lighter-top / darker-bottom gradient, outline, top rim and (Glass) gloss. This is used for the active bottom tab, the filled part of sliders and seek bars and tabs. The front tab is lightened toward the top with a 4 px selection bar, back tabs are shaded, lists and fields get the inner top shadow (`fieldShade`, stronger on dark), and checkbox ticks use a darker selection colour. The theme editor has sliders for the new strengths; `inactiveSelection` is kept in theme files but not used, since touch has no unfocused selection. `docs/theming` holds the updated spec copies.

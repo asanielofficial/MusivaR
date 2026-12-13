@@ -153,11 +153,13 @@ private fun ThemeEditor(store: ThemeStore, c: CustomTheme) {
     }
 
     Section("Effects") {
-        Text("Gloss, highlights and corners. Glow shows on buttons that are pressed or switched on.", style = MaterialTheme.typography.bodySmall)
+        Text("Gloss, highlights and corners. Glow shows on buttons that are pressed or switched on. The selection effects style the active tab, the filled part of sliders and seek bars, and chosen items.", style = MaterialTheme.typography.bodySmall)
         val fx = c.fx
         listOf(
             "radius" to "Button corner radius", "gloss" to "Gloss", "innerHighlight" to "Top highlight", "glow" to "Glow",
             "titleSheen" to "Title bar sheen", "windowSheen" to "Window sheen", "windowGradient" to "Window gradient",
+            "selectionLift" to "Selection: lighter top", "selectionSink" to "Selection: darker bottom", "selectionOutline" to "Selection: outline",
+            "selectionRim" to "Selection: top rim", "selectionGloss" to "Selection: gloss", "fieldShade" to "List and field inner shade",
         ).forEach { (k, label) ->
             val v = fx.get(k)
             Row(verticalAlignment = Alignment.CenterVertically) {
