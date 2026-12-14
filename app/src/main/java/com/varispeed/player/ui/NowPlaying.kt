@@ -525,6 +525,7 @@ private fun NudgeButton(label: String, modifier: Modifier, tonal: Boolean = fals
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val player = ui.player
