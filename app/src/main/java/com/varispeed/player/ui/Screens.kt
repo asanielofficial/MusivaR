@@ -225,11 +225,21 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
     }
 
     val playList: (List<Song>, Int) -> Unit = { list, index ->
-        if (list.isNotEmpty()) {
-            player.setMediaItems(list.map { it.toMediaItem() }, index.coerceIn(0, list.size - 1), 0L)
-            player.prepare()
-            player.play()
-        }
+        if (list.isNotEmpty()) ctx.app.startPlayback(list.map { it.toMediaItem() }, index)
+    }
+    ctx.app.pendingStart?.let { ps ->
+        AlertDialog(
+            onDismissRequest = { ctx.app.pendingStart = null },
+            title = { Text("A queue is already playing") },
+            text = { Text("Start this in a new queue (the current one stays in your queues), or replace the current queue?") },
+            confirmButton = { AppButton(onClick = { ctx.app.pendingStart = null; ctx.app.beginPlayback(ps.items, ps.index, fresh = true) }, tonal = true) { Text("New queue") } },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppButton(onClick = { ctx.app.pendingStart = null }) { Text("Cancel") }
+                    AppButton(onClick = { ctx.app.pendingStart = null; ctx.app.beginPlayback(ps.items, ps.index, fresh = false) }) { Text("Replace") }
+                }
+            },
+        )
     }
     // A widget button: open Now Playing, or start shuffle all / the daily mix / favorites once the library is loaded.
     val launch = ctx.app.pendingLaunch

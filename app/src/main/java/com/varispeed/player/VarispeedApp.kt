@@ -107,6 +107,35 @@ class VarispeedApp : Application() {
 
     val queues: QueueManager by lazy { QueueManager(this, player) }
 
+    /** Something waiting for the "new queue / replace" answer (setting: ask each time). */
+    class PendingStart(val items: List<androidx.media3.common.MediaItem>, val index: Int)
+    var pendingStart by androidx.compose.runtime.mutableStateOf<PendingStart?>(null)
+
+    /**
+     * Starts [items] playing at [index], following the "when a queue is active" setting. Starting the very list that is already
+     * in the queue just jumps to the song.
+     */
+    fun startPlayback(items: List<androidx.media3.common.MediaItem>, index: Int) {
+        if (items.isEmpty()) return
+        val at = index.coerceIn(0, items.size - 1)
+        val same = player.mediaItemCount == items.size && items.indices.all { player.getMediaItemAt(it).mediaId == items[it].mediaId }
+        if (same) {
+            player.seekTo(at, 0L); player.prepare(); player.play(); return
+        }
+        val active = player.mediaItemCount > 0
+        when {
+            active && settings.newQueueMode == 2 -> pendingStart = PendingStart(items, at)
+            else -> beginPlayback(items, at, fresh = active && settings.newQueueMode == 0)
+        }
+    }
+
+    fun beginPlayback(items: List<androidx.media3.common.MediaItem>, index: Int, fresh: Boolean) {
+        if (fresh) queues.create("", auto = true)
+        player.setMediaItems(items, index, 0L)
+        player.prepare()
+        player.play()
+    }
+
     /** Opens local files as usual and "ytm:" items by looking up their stream address first. */
     private fun onlineSourceFactory() = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
         androidx.media3.datasource.ResolvingDataSource.Factory(

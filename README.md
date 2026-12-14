@@ -356,3 +356,10 @@ Settings → Backup → **Import backup** now accepts a Musicolet backup `.zip` 
 ## Update 50: selection and background looks (Classic-Look update)
 
 Follows the two new upstream commits (selection and background looks, effects now fifteen). Gel and Glass now draw selections as the spec describes: a lighter-top / darker-bottom gradient, outline, top rim and (Glass) gloss. This is used for the active bottom tab, the filled part of sliders and seek bars and tabs. The front tab is lightened toward the top with a 4 px selection bar, back tabs are shaded, lists and fields get the inner top shadow (`fieldShade`, stronger on dark), and checkbox ticks use a darker selection colour. The theme editor has sliders for the new strengths; `inactiveSelection` is kept in theme files but not used, since touch has no unfocused selection. `docs/theming` holds the updated spec copies.
+
+## Update 51: select anywhere, queue lengths, time toggle, new queues
+
+- **Hold to select** now works in online search results (search, album/playlist pages and Saved) as well as the song lists, album/artist/genre/playlist/folder lists and the queue. A bar shows how many are selected and their total length, with Play, Next, Queue, Add, Download (Remove in Saved) and All.
+- **Queue:** every row shows the song length; the title bar shows the whole queue's length, and while you select rows it shows "N selected · total time". Holding a row selects it.
+- **Now Playing:** tap either time counter to switch the right one between the song's total length and the time left (-2:10). The choice is remembered.
+- **New queue by default:** starting a playlist, album, folder, song from a list, an online result, a smart list or a widget button while something is queued now opens a new queue and leaves the old one in your queues list (the newest 8 automatic queues are kept). Settings → Playback → "Starting a playlist, album or song while a queue is active" can change it to replacing the queue or asking each time. Tapping another song of the list that is already the queue just jumps to it.

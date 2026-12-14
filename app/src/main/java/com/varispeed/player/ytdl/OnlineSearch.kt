@@ -177,10 +177,7 @@ class OnlineSearch(private val ctx: Context) {
                 album = first.album.ifBlank { full.album }, thumb = full.thumb, year = full.year,
             ) else toast("Couldn't reach this song; trying anyway")
             val items = merged.map { t -> (app.onlineLibrary.find(t.id)?.takeIf { it.localPath != null } ?: t).toMediaItem() }
-            val p = app.player
-            p.setMediaItems(items, start.coerceIn(0, items.size - 1), 0L)
-            p.prepare()
-            p.play()
+            app.startPlayback(items, start)
         }
     }
 
@@ -208,6 +205,22 @@ class OnlineSearch(private val ctx: Context) {
     fun queueEntry(e: LookupEntry, next: Boolean) { trackOf(e)?.let { queue(it, next) } }
 
     fun queueSaved(t: OnlineTrack, next: Boolean) = queue(t, next)
+
+    /** Several songs at once, keeping their order. */
+    fun queueTracks(list: List<OnlineTrack>, next: Boolean) {
+        if (list.isEmpty()) return
+        val p = app.player
+        val empty = p.mediaItemCount == 0
+        val items = list.map { t -> (app.onlineLibrary.find(t.id)?.takeIf { it.localPath != null } ?: t).toMediaItem() }
+        com.varispeed.player.playback.QueueOps.insert(p, items, next)
+        if (!empty) toast(if (next) "${list.size} play next" else "Added ${list.size} to queue")
+    }
+
+    fun queueEntries(entries: List<LookupEntry>, next: Boolean) = queueTracks(entries.mapNotNull { trackOf(it) }, next)
+
+    fun downloadSavedMany(list: List<OnlineTrack>) = downloadTracks(list)
+
+    fun tracksOfEntries(entries: List<LookupEntry>): List<OnlineTrack> = entries.mapNotNull { trackOf(it) }
 
     fun playSaved(list: List<OnlineTrack>, index: Int) = play(list, index)
 

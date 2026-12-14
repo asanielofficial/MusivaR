@@ -333,7 +333,7 @@ fun NowPlaying(
             val dur = ui.durationMs.coerceAtLeast(1L)
             val frac = drag ?: (ui.positionMs.toFloat() / dur).coerceIn(0f, 1f)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (app.settings.npShowSeekTimes) Text(formatTime((frac * dur).toLong()), Modifier.width(46.dp), style = MaterialTheme.typography.labelMedium)
+                if (app.settings.npShowSeekTimes) Text(formatTime((frac * dur).toLong()), Modifier.width(46.dp).clickable { app.settings.timeRemaining = !app.settings.timeRemaining }, style = MaterialTheme.typography.labelMedium)
                 AppSeekBar(
                     fraction = frac,
                     onChange = { drag = it },
@@ -346,7 +346,8 @@ fun NowPlaying(
                     markB = loopB?.let { it.toFloat() / dur },
                 )
                 if (app.settings.npShowSeekTimes) Text(
-                    formatTime(ui.durationMs), Modifier.width(46.dp),
+                    if (app.settings.timeRemaining) "-" + formatTime((ui.durationMs - (frac * dur).toLong()).coerceAtLeast(0L)) else formatTime(ui.durationMs),
+                    Modifier.width(46.dp).clickable { app.settings.timeRemaining = !app.settings.timeRemaining },
                     style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.End,
                 )
             }
@@ -621,8 +622,11 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
             ProvideTitleColors {
                 TitleIconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 Row(Modifier.weight(1f).clickable { showQueues = true }, verticalAlignment = Alignment.CenterVertically) {
+                    val lengthOf = { idxs: Iterable<Int> -> idxs.sumOf { i -> items.getOrNull(i)?.mediaMetadata?.durationMs ?: 0L } }
                     Text(
-                        "${queues.activeName} (${items.size})", Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        if (sel.isNotEmpty()) "${sel.size} selected · ${formatTime(lengthOf(sel))}"
+                        else "${queues.activeName} (${items.size} · ${formatTime(lengthOf(items.indices))})",
+                        Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = titleTextStyle().copy(fontSize = 18.sp),
                     )
                     Icon(Icons.Filled.ExpandMore, "Switch queue")
@@ -669,7 +673,10 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
                 val swipeAnim by androidx.compose.animation.core.animateFloatAsState(swipeX, label = "swipe")
                 ListItem(
                     headlineContent = { Text(mi.mediaMetadata.title?.toString() ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    supportingContent = { Text(mi.mediaMetadata.artist?.toString() ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    supportingContent = {
+                        val len = mi.mediaMetadata.durationMs?.takeIf { it > 0 }?.let { " · " + formatTime(it) }.orEmpty()
+                        Text((mi.mediaMetadata.artist?.toString() ?: "") + len, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    },
                     leadingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             // Long-press the handle and drag to reorder.
@@ -743,10 +750,13 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
                         .zIndex(if (dragging) 1f else 0f)
                         // While searching, a tap shows the song in the full queue (without playing it); otherwise it plays.
                         .background(if (idx in sel) LocalLuna.current.p.selection.copy(alpha = 0.35f) else androidx.compose.ui.graphics.Color.Transparent)
-                        .clickable {
-                            if (sel.isNotEmpty()) sel = if (idx in sel) sel - idx else sel + idx
-                            else if (filter.isNotBlank()) { jumpTo = pos; filter = "" } else player.seekTo(idx, 0L)
-                        },
+                        .combinedClickable(
+                            onClick = {
+                                if (sel.isNotEmpty()) sel = if (idx in sel) sel - idx else sel + idx
+                                else if (filter.isNotBlank()) { jumpTo = pos; filter = "" } else player.seekTo(idx, 0L)
+                            },
+                            onLongClick = { sel = if (idx in sel) sel - idx else sel + idx },
+                        ),
                 )
             }
         }

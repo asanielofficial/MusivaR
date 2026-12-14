@@ -57,6 +57,12 @@ class AppSettings(private val prefs: SharedPreferences) {
     var tabOrder by PrefString(prefs, "s_tab_order", "0,1,2,3,4,5,6")
     var tabHidden by PrefString(prefs, "s_tab_hidden", "")
 
+    /** What starting a playlist, album or song does while a queue is active: 0 opens a new queue (the old one stays), 1 replaces the queue, 2 asks. */
+    var newQueueMode by PrefInt(prefs, "s_new_queue", 0)
+
+    /** Now Playing: tapping the time counters switches the right one between total and time left. */
+    var timeRemaining by PrefBool(prefs, "np_time_left", false)
+
     /** Row spacing in lists: 0 compact, 1 normal, 2 roomy. */
     var rowDensity by PrefInt(prefs, "s_density", 1)
 

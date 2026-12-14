@@ -1,11 +1,14 @@
 package com.varispeed.player.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,6 +54,21 @@ import com.varispeed.player.ytdl.SearchSource
 
 private fun fmt(sec: Int) = if (sec <= 0) "" else "%d:%02d".format(sec / 60, sec % 60)
 
+/** Bottom bar while rows are ticked: how many, their total length, and what to do with them. */
+@Composable
+private fun PickBar(count: Int, totalSec: Int, actions: List<Pair<String, () -> Unit>>, onAll: () -> Unit, onClear: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().raisedPanel().padding(horizontal = 6.dp, vertical = 6.dp).horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("$count selected" + if (totalSec > 0) " · " + formatTime(totalSec * 1000L) else "", style = MaterialTheme.typography.titleSmall)
+        val pad = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+        actions.forEach { (label, run) -> AppButton({ run(); onClear() }, contentPadding = pad) { Text(label, maxLines = 1) } }
+        AppButton(onAll, tonal = true, contentPadding = pad) { Text("All", maxLines = 1) }
+        AppButton(onClear, tonal = true, contentPadding = pad) { Text("✕", maxLines = 1) }
+    }
+}
+
 @Composable
 private fun RowButtons(
     onPlay: () -> Unit, saved: Boolean, onAdd: (() -> Unit)?, onDownload: () -> Unit, downloaded: Boolean = false,
@@ -79,10 +97,24 @@ private fun RowButtons(
     }
 }
 
+/** The rows ticked by holding one (or tapping once something is ticked). */
+private class Picks {
+    var set by androidx.compose.runtime.mutableStateOf(setOf<String>())
+    val any get() = set.isNotEmpty()
+    fun toggle(k: String) { set = if (k in set) set - k else set + k }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun EntryRow(title: String, sub: String, onClick: (() -> Unit)?, buttons: @Composable () -> Unit) {
+private fun EntryRow(title: String, sub: String, onClick: (() -> Unit)?, key: String? = null, picks: Picks? = null, buttons: @Composable () -> Unit) {
+    val rowMod = if (key != null && picks != null) Modifier
+        .background(if (key in picks.set) LocalLuna.current.p.selection.copy(alpha = 0.35f) else androidx.compose.ui.graphics.Color.Transparent)
+        .combinedClickable(onClick = { if (picks.any) picks.toggle(key) else onClick?.invoke() }, onLongClick = { picks.toggle(key) })
+    else if (onClick != null) Modifier.clickableRow(onClick) else Modifier
     Row(
-        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickableRow(onClick) else Modifier).padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth()
+            .then(rowMod)
+            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -104,6 +136,9 @@ fun OnlineSearchTab(search: OnlineSearch) {
     val favs = ctx.app.favorites
     val detail = search.detail
     BackHandler(enabled = detail != null) { search.closeDetail() }
+    val picks = androidx.compose.runtime.remember { Picks() }
+    // A different list (new results, another section, a detail page, Saved) starts with nothing ticked.
+    androidx.compose.runtime.LaunchedEffect(search.results, detail?.title, search.showSaved, search.showImport, search.savedGroup) { picks.set = emptySet() }
 
     Column(Modifier.fillMaxSize().padding(8.dp)) {
         if (detail != null) {
@@ -120,7 +155,7 @@ fun OnlineSearchTab(search: OnlineSearch) {
             when {
                 detail.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { AppSpinner() }
                 detail.error != null -> Text(detail.error ?: "", Modifier.padding(12.dp))
-                else -> LazyColumn(Modifier.fillMaxSize()) {
+                else -> LazyColumn(Modifier.weight(1f)) {
                     items(detail.entries.size) { i ->
                         val e = detail.entries[i]
                         val id = Stream.idOf(e.url)
@@ -128,7 +163,7 @@ fun OnlineSearchTab(search: OnlineSearch) {
                         EntryRow(
                             (if (detail.isAlbum) "${i + 1}. " else "") + e.title,
                             listOf(e.uploader.removeSuffix(" - Topic"), fmt(e.durationSec)).filter { it.isNotBlank() }.joinToString(" · "),
-                            null,
+                            null, e.url, picks,
                         ) {
                             RowButtons(
                                 onPlay = { search.playEntry(detail.entries, i) }, saved = t != null, onAdd = { search.addEntry(e) },
@@ -139,6 +174,18 @@ fun OnlineSearchTab(search: OnlineSearch) {
                         }
                     }
                 }
+            }
+            if (picks.any && !detail.loading) {
+                val chosen = detail.entries.filter { it.url in picks.set }
+                PickBar(
+                    chosen.size, chosen.sumOf { it.durationSec },
+                    listOf(
+                        "Play" to { search.playEntry(chosen, 0) }, "Next" to { search.queueEntries(chosen, true) },
+                        "Queue" to { search.queueEntries(chosen, false) }, "Add" to { search.addMany(chosen, album) },
+                        "Download" to { search.downloadMany(chosen, album) },
+                    ),
+                    { picks.set = detail.entries.map { it.url }.toSet() }, { picks.set = emptySet() },
+                )
             }
             return@Column
         }
@@ -187,13 +234,13 @@ fun OnlineSearchTab(search: OnlineSearch) {
             }
             if (lib.tracks.isEmpty()) {
                 Text("Nothing saved yet. Use + on a song, album or playlist to add it here. Downloaded songs also appear here, and play from the file.", Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
-            } else LazyColumn(Modifier.fillMaxSize()) {
+            } else LazyColumn(Modifier.weight(1f)) {
                 items(shown.size) { i ->
                     val t: OnlineTrack = shown[i]
                     EntryRow(
                         t.title,
                         listOf(t.artist, t.album, if (t.localPath != null) "Downloaded" else "Streams", fmt(t.durationSec)).filter { it.isNotBlank() }.joinToString(" · "),
-                        null,
+                        null, t.id, picks,
                     ) {
                         RowButtons(
                             onPlay = { search.playSaved(shown, i) }, saved = true, onAdd = null,
@@ -204,6 +251,18 @@ fun OnlineSearchTab(search: OnlineSearch) {
                         IconButton(onClick = { lib.remove(t.id) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Close, "Remove") }
                     }
                 }
+            }
+            if (picks.any) {
+                val chosen = shown.filter { it.id in picks.set }
+                PickBar(
+                    chosen.size, chosen.sumOf { it.durationSec },
+                    listOf(
+                        "Play" to { search.playSaved(chosen, 0) }, "Next" to { search.queueTracks(chosen, true) },
+                        "Queue" to { search.queueTracks(chosen, false) }, "Download" to { search.downloadSavedMany(chosen.filter { it.localPath == null }) },
+                        "Remove" to { chosen.forEach { lib.remove(it.id) } },
+                    ),
+                    { picks.set = shown.map { it.id }.toSet() }, { picks.set = emptySet() },
+                )
             }
             return@Column
         }
@@ -221,12 +280,13 @@ fun OnlineSearchTab(search: OnlineSearch) {
                     AppButton(onClick = { search.clearRecents() }, modifier = Modifier.padding(top = 4.dp)) { Text("Clear recent searches") }
                 }
             }
-            else -> LazyColumn(Modifier.fillMaxSize()) {
+            else -> Column(Modifier.weight(1f)) {
+              LazyColumn(Modifier.weight(1f)) {
                 items(search.results.size) { i ->
                     val e = search.results[i]
                     val sub = listOf(e.uploader.removeSuffix(" - Topic"), fmt(e.durationSec)).filter { it.isNotBlank() }.joinToString(" · ")
                     if (isCollection(e.url)) {
-                        EntryRow(e.title, sub.ifBlank { if (search.section == OnlineSection.Albums) "Album" else "Playlist" }, { search.open(e) }) {
+                        EntryRow(e.title, sub.ifBlank { if (search.section == OnlineSection.Albums) "Album" else "Playlist" }, { search.open(e) }, e.url, picks) {
                             RowButtons(
                                 onPlay = { search.playCollection(e) }, saved = false, onAdd = { search.addCollection(e) },
                                 onDownload = { search.downloadCollection(e) },
@@ -234,7 +294,7 @@ fun OnlineSearchTab(search: OnlineSearch) {
                         }
                     } else {
                         val t = Stream.idOf(e.url)?.let { lib.find(it) }
-                        EntryRow(e.title, sub, null) {
+                        EntryRow(e.title, sub, null, e.url, picks) {
                             RowButtons(
                                 onPlay = { search.playEntry(search.results.filter { !isCollection(it.url) }, search.results.filter { !isCollection(it.url) }.indexOf(e)) },
                                 saved = t != null, onAdd = { search.addEntry(e) }, onDownload = { search.downloadEntry(e) },
@@ -250,6 +310,22 @@ fun OnlineSearchTab(search: OnlineSearch) {
                         AppButton(onClick = { search.search(more = true) }, modifier = Modifier.fillMaxWidth().padding(8.dp)) { Text("More results") }
                     }
                 }
+            }
+            if (picks.any && !search.loading && search.error == null) {
+                val chosen = search.results.filter { it.url in picks.set }
+                val tracks = chosen.filter { !isCollection(it.url) }
+                val albums = chosen.filter { isCollection(it.url) }
+                PickBar(
+                    chosen.size, tracks.sumOf { it.durationSec },
+                    listOf(
+                        "Play" to { search.playEntry(tracks, 0) }, "Next" to { search.queueEntries(tracks, true) },
+                        "Queue" to { search.queueEntries(tracks, false) },
+                        "Add" to { if (tracks.isNotEmpty()) search.addMany(tracks, ""); albums.forEach { search.addCollection(it) } },
+                        "Download" to { if (tracks.isNotEmpty()) search.downloadMany(tracks, ""); albums.forEach { search.downloadCollection(it) } },
+                    ),
+                    { picks.set = search.results.map { it.url }.toSet() }, { picks.set = emptySet() },
+                )
+            }
             }
         }
     }

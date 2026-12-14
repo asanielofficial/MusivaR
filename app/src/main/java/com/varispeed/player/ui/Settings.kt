@@ -201,6 +201,12 @@ private fun PlaybackTab() {
             settings.resumeQueue, { settings.resumeQueue = it },
             "Comes back paused at the same position. Applies from the next launch.",
         )
+        Text("Starting a playlist, album or song while a queue is active", style = MaterialTheme.typography.bodyMedium)
+        ChipRow(listOf(0, 1, 2), settings.newQueueMode, { listOf("Open a new queue", "Replace the queue", "Ask me")[it] }) { settings.newQueueMode = it }
+        Text(
+            "A new queue leaves the current one in your queues list (the newest 8 automatic ones are kept). Tapping another song in the list that is already playing just jumps to it.",
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
     Section("Song transitions") {
         Text("Songs always play gapless. Crossfade overlaps the end of one song with the start of the next.", style = MaterialTheme.typography.bodySmall)

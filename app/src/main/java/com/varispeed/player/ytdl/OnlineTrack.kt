@@ -45,6 +45,7 @@ data class OnlineTrack(
             .setUri(uri)
             .setMediaMetadata(
                 MediaMetadata.Builder().setTitle(title).setArtist(artist).setAlbumTitle(album)
+                    .also { if (durationSec > 0) it.setDurationMs(durationSec * 1000L) }
                     .setArtworkUri(Uri.parse(Stream.thumbFor(id))).setExtras(extras).build(),
             )
             .build()

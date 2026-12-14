@@ -20,7 +20,8 @@ class QueueInfo(val id: Long, val name: String, val count: Int, val active: Bool
  */
 class QueueManager(context: Context, private val player: Player) : Player.Listener {
 
-    private class Q(val id: Long, var name: String, var paths: List<String>, var index: Int, var pos: Long)
+    /** [auto] queues were made by starting something new while a queue was active; the oldest are tidied away. */
+    private class Q(val id: Long, var name: String, var paths: List<String>, var index: Int, var pos: Long, var auto: Boolean = false)
 
     private val file = File(context.filesDir, "queues.json")
     private val queues = ArrayList<Q>()
@@ -75,7 +76,7 @@ class QueueManager(context: Context, private val player: Player) : Player.Listen
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
                     val p = o.getJSONArray("paths")
-                    queues.add(Q(o.getLong("id"), o.getString("name"), List(p.length()) { p.getString(it) }, o.optInt("index"), o.optLong("pos")))
+                    queues.add(Q(o.getLong("id"), o.getString("name"), List(p.length()) { p.getString(it) }, o.optInt("index"), o.optLong("pos"), o.optBoolean("auto")))
                 }
             }
         }
@@ -92,7 +93,7 @@ class QueueManager(context: Context, private val player: Player) : Player.Listen
             val arr = JSONArray()
             for (q in queues) {
                 arr.put(
-                    JSONObject().put("id", q.id).put("name", q.name).put("index", q.index).put("pos", q.pos)
+                    JSONObject().put("id", q.id).put("name", q.name).put("index", q.index).put("pos", q.pos).put("auto", q.auto)
                         .put("paths", JSONArray(q.paths))
                 )
             }
@@ -134,10 +135,13 @@ class QueueManager(context: Context, private val player: Player) : Player.Listen
     }
 
     /** A new empty queue becomes the active one; the old queue keeps its songs. */
-    fun create(name: String) {
+    fun create(name: String, auto: Boolean = false) {
         snapshotActive()
-        val q = Q((queues.maxOfOrNull { it.id } ?: 0L) + 1L, name.trim().ifEmpty { nextName() }, emptyList(), 0, 0L)
+        val q = Q((queues.maxOfOrNull { it.id } ?: 0L) + 1L, name.trim().ifEmpty { nextName() }, emptyList(), 0, 0L, auto)
         queues.add(q)
+        // Keep the list from filling up: only the newest few automatic queues stay.
+        val old = queues.filter { it.auto && it.id != q.id }.sortedBy { it.id }
+        if (old.size >= MAX_AUTO) old.take(old.size - MAX_AUTO + 1).forEach { queues.remove(it) }
         activeId = q.id
         player.clearMediaItems()
         save()
@@ -146,7 +150,7 @@ class QueueManager(context: Context, private val player: Player) : Player.Listen
 
     fun rename(id: Long, name: String) {
         val q = queues.firstOrNull { it.id == id } ?: return
-        if (name.isNotBlank()) q.name = name.trim()
+        if (name.isNotBlank()) { q.name = name.trim(); q.auto = false }
         save()
         publish()
     }
@@ -167,5 +171,9 @@ class QueueManager(context: Context, private val player: Player) : Player.Listen
         save()
         publish()
         return true
+    }
+
+    private companion object {
+        const val MAX_AUTO = 8
     }
 }
