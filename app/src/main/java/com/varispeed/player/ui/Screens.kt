@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.key
 import androidx.compose.ui.platform.LocalDensity
+import com.varispeed.player.data.RuleList
+import com.varispeed.player.data.ruleListSongs
+import com.varispeed.player.data.ruleSummary
 import com.varispeed.player.data.SmartKind
 import com.varispeed.player.data.splitArtists
 import com.varispeed.player.data.smartList
@@ -44,6 +47,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.BarChart
@@ -409,6 +413,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                             else -> PlaylistsTab(
                                 playlists, vm, playlistQuery, { playlistQuery = it }, toast,
                                 onSmart = { k -> stack = stack + Detail(Kind.Smart, k.name, k.label) },
+                                onRuleList = { l -> stack = stack + Detail(Kind.Smart, "rule:" + l.id, l.name) },
                                 onStats = { showStats = true },
                                 onArtistRank = { showArtistRank = true },
                                 songs = songs,
@@ -638,6 +643,7 @@ private fun PlaylistsTab(
     onQuery: (String) -> Unit,
     toast: (String) -> Unit,
     onSmart: (SmartKind) -> Unit,
+    onRuleList: (RuleList) -> Unit,
     onStats: () -> Unit,
     onArtistRank: () -> Unit,
     songs: List<Song>,
@@ -650,6 +656,11 @@ private fun PlaylistsTab(
     val sort = sortH.value
     var sub by rememberSaveable { mutableIntStateOf(0) } // 0 Playlists, 1 Stats, 2 Tidy
     var creating by remember { mutableStateOf(false) }
+    val ruleStore = LocalContext.current.app.ruleLists
+    var editingRule by remember { mutableStateOf<Pair<RuleList, Boolean>?>(null) }
+    var deletingRule by remember { mutableStateOf<RuleList?>(null) }
+    val favKeys = LocalContext.current.app.favorites.keys
+    val myLists = ruleStore.lists.filter { tokens.isEmpty() || matchesAll(normalizeForSearch(it.name), tokens) }
     var deleting by remember { mutableStateOf<PlaylistEntity?>(null) }
     var exporting by remember { mutableStateOf<PlaylistEntity?>(null) }
     val tokens = queryTokens(query)
@@ -696,6 +707,7 @@ private fun PlaylistsTab(
             AppButton(onClick = {
                 importLauncher.launch(arrayOf("audio/x-mpegurl", "audio/mpegurl", "application/x-mpegurl", "application/vnd.apple.mpegurl", "text/*", "*/*"))
             }) { Text("Import M3U…") }
+            AppButton(onClick = { editingRule = RuleList(ruleStore.newId(), "") to true }) { Text("+ Smart playlist") }
         }
         if (sub == 0 && all.isEmpty() && tokens.isEmpty()) Text("No playlists yet. Tap + New, import an M3U, or use a song's menu → Add to playlist.", Modifier.padding(16.dp))
         LazyColumn(Modifier.weight(1f)) {
@@ -707,6 +719,22 @@ private fun PlaylistsTab(
                     leadingContent = { Icon(Icons.Filled.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary) },
                     colors = rowColors(),
                     modifier = Modifier.clickable { if (albums == 0) toast("Nothing to match") else onMatchAll(incomplete) },
+                )
+            }
+            if (sub == 0) items(myLists, key = { "rule-" + it.id }) { l ->
+                val n = remember(songs, stats, favKeys, l) { ruleListSongs(l, songs, stats, favKeys).size }
+                ListItem(
+                    headlineContent = { Text(l.name) },
+                    supportingContent = { Text("$n songs · ${ruleSummary(l)}", maxLines = 2) },
+                    leadingContent = { Icon(Icons.Filled.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary) },
+                    trailingContent = {
+                        Row {
+                            IconButton(onClick = { editingRule = l to false }) { Icon(Icons.Filled.Edit, "Edit rules") }
+                            IconButton(onClick = { deletingRule = l }) { Icon(Icons.Filled.Delete, "Delete smart playlist") }
+                        }
+                    },
+                    colors = rowColors(),
+                    modifier = Modifier.clickable { onRuleList(l) },
                 )
             }
             items(when (sub) { 0 -> smart; 1 -> statSmart; else -> tidySmart }, key = { "smart-" + it.name }) { k ->
@@ -765,6 +793,18 @@ private fun PlaylistsTab(
             }
         }
     }
+    editingRule?.let { (l, isNew) ->
+        RuleListEditor(l, isNew, onSave = { ruleStore.upsert(it); editingRule = null }, onDismiss = { editingRule = null })
+    }
+    deletingRule?.let { l ->
+        AlertDialog(
+            onDismissRequest = { deletingRule = null },
+            title = { Text("Delete \"${l.name}\"?") },
+            text = { Text("Only the rules are removed; your songs stay.") },
+            confirmButton = { AppButton(onClick = { ruleStore.remove(l.id); deletingRule = null }) { Text("Delete") } },
+            dismissButton = { AppButton(onClick = { deletingRule = null }) { Text("Cancel") } },
+        )
+    }
     if (creating) NameDialog("New playlist", onConfirm = { vm.createPlaylist(it); creating = false }, onDismiss = { creating = false })
     deleting?.let { p ->
         AlertDialog(
@@ -804,7 +844,10 @@ private fun DetailScreen(
         Kind.Folder -> remember(songs, detail) {
             songs.filter { it.folder == detail.key }.sortedBy { it.path.lowercase() }
         }
-        Kind.Smart -> remember(songs, if (detail.key == SmartKind.DailyMix.name) null else stats, detail, favs) { smartList(SmartKind.valueOf(detail.key), songs, stats, favs) }
+        Kind.Smart -> if (detail.key.startsWith("rule:")) {
+            val rl = LocalContext.current.app.ruleLists.byId(detail.key.removePrefix("rule:").toLongOrNull() ?: -1)
+            remember(songs, stats, favs, rl) { if (rl == null) emptyList() else ruleListSongs(rl, songs, stats, favs) }
+        } else remember(songs, if (detail.key == SmartKind.DailyMix.name) null else stats, detail, favs) { smartList(SmartKind.valueOf(detail.key), songs, stats, favs) }
         Kind.Playlist -> {
             val entries by remember(detail) { vm.playlistEntries(detail.key.toLong()) }.collectAsState(emptyList())
             val present = entries.filter { it.song != null }

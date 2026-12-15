@@ -363,3 +363,7 @@ Follows the two new upstream commits (selection and background looks, effects no
 - **Queue:** every row shows the song length; the title bar shows the whole queue's length, and while you select rows it shows "N selected · total time". Holding a row selects it.
 - **Now Playing:** tap either time counter to switch the right one between the song's total length and the time left (-2:10). The choice is remembered.
 - **New queue by default:** starting a playlist, album, folder, song from a list, an online result, a smart list or a widget button while something is queued now opens a new queue and leaves the old one in your queues list (the newest 8 automatic queues are kept). Settings → Playback → "Starting a playlist, album or song while a queue is active" can change it to replacing the queue or asking each time. Tapping another song of the list that is already the queue just jumps to it.
+
+## Update 52
+- **Smart playlists with rules**: Playlists → "+ Smart playlist". Pick "all" or "any" of your rules (title, artist, album, genre, folder, year, play count, length, days since added, days since last played, favorite, saved speed), an order (including a random order that stays the same each day) and an optional maximum. They stay up to date as your library and listening change; edit or delete them from the Playlists list.
+- Polish: reviewed the new-queue logic (automatic queues are pruned oldest-first and never the one you just left).
