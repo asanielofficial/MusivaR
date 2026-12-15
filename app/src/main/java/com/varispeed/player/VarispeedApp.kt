@@ -153,6 +153,9 @@ class VarispeedApp : Application() {
     val downloads: DownloadManager by lazy { DownloadManager(this, settings) }
 
     /** Set by a widget button: "now", "shuffle", "daily" or "favorites". The main screen acts on it and clears it. */
+    /** Folder to reveal in the Files tab (set by the song Info dialog). */
+    var pendingLocate by androidx.compose.runtime.mutableStateOf<String?>(null)
+
     var pendingLaunch by androidx.compose.runtime.mutableStateOf<String?>(null)
 
     val widgetUpdater: WidgetUpdater by lazy { WidgetUpdater(this, player) }

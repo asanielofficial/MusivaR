@@ -367,3 +367,4 @@ Follows the two new upstream commits (selection and background looks, effects no
 ## Update 52
 - **Smart playlists with rules**: Playlists → "+ Smart playlist". Pick "all" or "any" of your rules (title, artist, album, genre, folder, year, play count, length, days since added, days since last played, favorite, saved speed), an order (including a random order that stays the same each day) and an optional maximum. They stay up to date as your library and listening change; edit or delete them from the Playlists list.
 - Polish: reviewed the new-queue logic (automatic queues are pruned oldest-first and never the one you just left).
+- **Info replaces "Why this song?"** (Now Playing menu and queue rows): shows title, artist, album, file name and full path; tap the path to jump to its folder in the Files tab.

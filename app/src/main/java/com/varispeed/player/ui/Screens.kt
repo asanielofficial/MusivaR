@@ -266,6 +266,14 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
             }
         }
     }
+    val locate = ctx.app.pendingLocate
+    LaunchedEffect(locate) {
+        if (locate != null) {
+            tab = 4; stack = emptyList(); showPlayer = false
+            folderCur = if (locate.startsWith(folderRoot)) locate else folderRoot
+            ctx.app.pendingLocate = null
+        }
+    }
     val actions = remember {
         SongActions(
             playNext = { s ->

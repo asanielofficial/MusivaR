@@ -240,7 +240,7 @@ fun NowPlaying(
                                 onClick = { menu = false; loopId?.let(onMoreLikeThis) },
                             )
                             DropdownMenuItem(
-                                text = { Text("Why this song?") },
+                                text = { Text("Info") },
                                 enabled = ui.item != null,
                                 onClick = { menu = false; showWhy = true },
                             )
@@ -399,7 +399,7 @@ fun NowPlaying(
         }
     }
     if (showSleep) SleepTimerDialog(timer, app.settings) { showSleep = false }
-    if (showWhy) WhySongDialog(player, ui.currentIndex, ui.item?.mediaMetadata?.title?.toString().orEmpty()) { showWhy = false }
+    if (showWhy && ui.currentIndex in 0 until exoPlayer.mediaItemCount) SongInfoDialog(exoPlayer, ui.currentIndex, onLocate = { app.pendingLocate = it; showWhy = false }) { showWhy = false }
     pickArtist?.let { list ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { pickArtist = null },
@@ -530,7 +530,8 @@ private fun NudgeButton(label: String, modifier: Modifier, tonal: Boolean = fals
 fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val player = ui.player
     val luna = LocalLuna.current
-    val exo = LocalContext.current.app.player
+    val queueApp = LocalContext.current.app
+    val exo = queueApp.player
     val items = remember(ui.queueVersion) { List(player.mediaItemCount) { player.getMediaItemAt(it) } }
     // With shuffle on the list is in play order, so you see what comes next; otherwise it is the queue order.
     val order: List<Int> = remember(ui.queueVersion, ui.shuffle) {
@@ -723,7 +724,7 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
                                 DropdownMenuItem(text = { Text("Move down") }, onClick = { menu = false; moveRow(pos, pos + 1) })
                                 DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; removeIdx(listOf(idx)) })
                                 DropdownMenuItem(text = { Text("Select") }, onClick = { menu = false; sel = sel + idx })
-                                DropdownMenuItem(text = { Text("Why this song?") }, onClick = { menu = false; whyIdx = idx })
+                                DropdownMenuItem(text = { Text("Info") }, onClick = { menu = false; whyIdx = idx })
                                 DropdownMenuItem(
                                     text = { Text("Never play this song") },
                                     onClick = { menu = false; blockList.block(mi); removeIdx(listOf(idx)) },
@@ -780,6 +781,6 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
             }
         }
     }
-    if (whyIdx in 0 until player.mediaItemCount) WhySongDialog(player, whyIdx, player.getMediaItemAt(whyIdx).mediaMetadata.title?.toString().orEmpty()) { whyIdx = -1 }
+    if (whyIdx in 0 until player.mediaItemCount) SongInfoDialog(player, whyIdx, onLocate = { queueApp.pendingLocate = it; whyIdx = -1 }) { whyIdx = -1 }
     if (naming) NameDialog("Save queue as playlist", onConfirm = { onSaveQueue(it); naming = false }, onDismiss = { naming = false })
 }
