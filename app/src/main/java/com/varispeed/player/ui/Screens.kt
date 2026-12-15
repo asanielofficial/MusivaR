@@ -656,6 +656,7 @@ private fun PlaylistsTab(
     val sort = sortH.value
     var sub by rememberSaveable { mutableIntStateOf(0) } // 0 Playlists, 1 Stats, 2 Tidy
     var creating by remember { mutableStateOf(false) }
+    val tokens = queryTokens(query)
     val ruleStore = LocalContext.current.app.ruleLists
     var editingRule by remember { mutableStateOf<Pair<RuleList, Boolean>?>(null) }
     var deletingRule by remember { mutableStateOf<RuleList?>(null) }
@@ -663,7 +664,6 @@ private fun PlaylistsTab(
     val myLists = ruleStore.lists.filter { tokens.isEmpty() || matchesAll(normalizeForSearch(it.name), tokens) }
     var deleting by remember { mutableStateOf<PlaylistEntity?>(null) }
     var exporting by remember { mutableStateOf<PlaylistEntity?>(null) }
-    val tokens = queryTokens(query)
     val plSongs = remember(playlistPaths, songs) {
         val byPath = songs.associateBy { it.path }
         playlistPaths.mapValues { e -> e.value.mapNotNull { byPath[it] } }
