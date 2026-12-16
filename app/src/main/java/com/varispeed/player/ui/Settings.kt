@@ -248,6 +248,24 @@ private fun LibraryTab(songCount: Int, onRescan: () -> Unit) {
             "The default for the checkbox in the converter dialog. Originals are only removed once their conversion worked.",
         )
     }
+    Section("Widgets") {
+        val ctxW = androidx.compose.ui.platform.LocalContext.current
+        var opacity by remember { mutableStateOf(appSettings.widgetOpacity) }
+        var radius by remember { mutableStateOf(appSettings.widgetRadius) }
+        Text("Card opacity", style = MaterialTheme.typography.labelMedium)
+        ChipRow(listOf(100, 85, 70, 50, 30), opacity, { "$it%" }) {
+            opacity = it; appSettings.widgetOpacity = it; ctxW.app.widgetUpdater.refresh()
+        }
+        Text("Corner radius", style = MaterialTheme.typography.labelMedium)
+        ChipRow(listOf(-1, 0, 8, 16, 24), radius, { if (it < 0) "Theme" else "$it dp" }) {
+            radius = it; appSettings.widgetRadius = it; ctxW.app.widgetUpdater.refresh()
+        }
+        Text(
+            "Widgets draw their background from the current theme (bevel, gel or glass edges, gradient and title stripe). " +
+                "The progress line in the Bar and Big widgets can be tapped to seek.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
     Section("Artist tags") {
         AppTextField(appSettings.artistSeparators, { appSettings.artistSeparators = it }, "Characters that separate artists")
         Text(

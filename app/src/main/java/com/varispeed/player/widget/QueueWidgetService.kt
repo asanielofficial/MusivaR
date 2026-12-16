@@ -12,7 +12,7 @@ import com.varispeed.player.ui.ArtCache
 import kotlinx.coroutines.runBlocking
 
 class QueueEntry(
-    val index: Int, val id: String, val title: String, val artist: String,
+    val index: Int, val id: String, val title: String, val artist: String, val durationMs: Long,
     val uri: Uri?, val folder: String?, val current: Boolean,
 )
 
@@ -20,6 +20,13 @@ class QueueEntry(
 object QueueSnapshot {
     @Volatile
     var items: List<QueueEntry> = emptyList()
+
+    /** Length of the whole queue and of what is left from the current song on. */
+    @Volatile
+    var totalMs: Long = 0L
+
+    @Volatile
+    var leftMs: Long = 0L
 }
 
 @UnstableApi
@@ -44,7 +51,12 @@ class QueueWidgetService : RemoteViewsService() {
             v.setTextColor(R.id.qi_title, l.text)
             v.setTextViewText(R.id.qi_artist, e.artist)
             v.setTextColor(R.id.qi_artist, l.dim)
-            v.setInt(R.id.qi_root, "setBackgroundColor", if (e.current) l.p.selection.copy(alpha = 0.35f).toArgb() else 0)
+            v.setTextViewText(R.id.qi_dur, if (e.durationMs > 0) com.varispeed.player.ui.formatTime(e.durationMs) else "")
+            v.setTextColor(R.id.qi_dur, l.dim)
+            v.setImageViewResource(R.id.qi_remove, R.drawable.ic_w_close)
+            v.setInt(R.id.qi_remove, "setColorFilter", l.dim)
+            v.setOnClickFillInIntent(R.id.qi_remove, Intent().putExtra("index", e.index).putExtra("id", e.id).putExtra("remove", true))
+            v.setInt(R.id.qi_root, "setBackgroundColor", if (e.current) l.p.selection.copy(alpha = if (l.style == com.varispeed.player.ui.ThemeStyle.Material) 0.35f else 0.55f).toArgb() else 0)
             val bmp = e.uri?.let { u -> runCatching { runBlocking { ArtCache.get(ctx, e.id, u, e.folder, 96) } }.getOrNull() }
             if (bmp != null) {
                 v.setInt(R.id.qi_art, "setColorFilter", 0)

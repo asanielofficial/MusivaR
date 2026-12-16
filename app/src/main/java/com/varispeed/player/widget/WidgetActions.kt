@@ -18,7 +18,7 @@ internal object WidgetActions {
         val app = ctx.app
         val player = app.player
         val action = intent.action ?: return
-        val needsQueue = action in setOf(ACT_PLAY, ACT_PREV, ACT_NEXT, ACT_RESUME, ACT_JUMP)
+        val needsQueue = action in setOf(ACT_PLAY, ACT_PREV, ACT_NEXT, ACT_RESUME, ACT_JUMP, ACT_SEEK)
         if (needsQueue && player.mediaItemCount == 0) {
             ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return
@@ -46,13 +46,26 @@ internal object WidgetActions {
                 val idx = intent.getIntExtra("index", -1)
                 val id = intent.getStringExtra("id")
                 if (idx in 0 until player.mediaItemCount && player.getMediaItemAt(idx).mediaId == id) {
-                    player.seekToDefaultPosition(idx)
-                    player.play()
+                    if (intent.getBooleanExtra("remove", false)) player.removeMediaItem(idx)
+                    else {
+                        player.seekToDefaultPosition(idx)
+                        player.play()
+                    }
                 }
             }
+            ACT_SEEK -> {
+                val dur = player.duration
+                if (dur != androidx.media3.common.C.TIME_UNSET && dur > 0) player.seekTo((dur * intent.getFloatExtra("frac", 0f)).toLong())
+            }
+            ACT_SLEEP -> {
+                val t = app.sleepTimer
+                if (t.active) t.cancel() else t.startMinutes(app.settings.sleepMinutes)
+            }
+            ACT_TIMEMODE -> app.settings.timeRemaining = !app.settings.timeRemaining
             ACT_SPEED -> {
                 val cur = rateToSemitones(player.playbackParameters.speed.toDouble())
                 val target = if (intent.getBooleanExtra("reset", false)) 0.0
+                else if (intent.getBooleanExtra("snap", false)) Math.round(cur).toDouble().coerceIn(-12.0, 12.0)
                 else (Math.round((cur + intent.getDoubleExtra("delta", 0.0)) * 100.0) / 100.0).coerceIn(-12.0, 12.0)
                 app.tracker.applyRate(semitonesToRate(target))
                 app.tracker.persistRate()

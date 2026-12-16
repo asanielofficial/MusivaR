@@ -376,3 +376,11 @@ Follows the two new upstream commits (selection and background looks, effects no
 - Converter: the progress dialog has "Run in background" (also what tapping outside it does). Conversion now runs in a foreground service with a progress notification and a "Conversion finished" notification at the end.
 - Theming: dialogs and menus now follow the Classic-Look spec for each style: dialogs are a raised `face` window with the window gradient/sheen and the 5 px `title1` (glass: `title2`) stripe, menus use `face` (bevel) or `window` (gel, glass) with the raised edge. The converter progress bar is a themed sunken track with the selection fill. Material You keeps the stock Material look.
 - Theming (bevel, gel, glass): ticked rows (songs, groups, folders, queue, online results) use the full selection look with `selectionText` instead of a flat tint; menu entries take the selection look while pressed; row icon buttons are flat toolbar buttons that press in; progress bars are the spec's sunken trough with 8 px selection blocks (also in Downloads); separators are etched grooves.
+
+## Update 53 — widgets
+- **Looks**: widget backgrounds are drawn from the theme like the app: Bevel gets the two-ring raised edge, Gel and Glass the window gradient (Glass its sheen) and outline, all with the title stripe on taller widgets. Settings → Widgets sets card opacity and corner radius. Layouts hide rows that don't fit when resized small.
+- **Seek and time**: the progress line of the Bar and Big widgets is tappable (20 tap zones across the song). Tapping the right-hand time in Big switches between time left and total length, shared with Now Playing.
+- **Buttons**: Big gets a sleep-timer button (starts your default sleep time, tap again to cancel).
+- **Queue widget**: shows the active queue's name, song count, total time and time left, each row's length, and a ✕ to remove a song.
+- **Speed widget**: a second row with ±0.5 st, ±0.01 st and snap-to-nearest-semitone.
+- **New widgets**: Mini (round cover with play/pause, 1x1) and Stats (plays today and in the last 7 days, top artist and song of the week).

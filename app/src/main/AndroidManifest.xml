@@ -126,6 +126,29 @@
                 android:resource="@xml/widget_quick_info" />
         </receiver>
 
+        <receiver
+            android:name=".widget.MiniWidget"
+            android:exported="false"
+            android:label="MusivaR Mini">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_mini_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.StatsWidget"
+            android:exported="false"
+            android:label="MusivaR Stats">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_stats_info" />
+        </receiver>
+
         <service
             android:name=".widget.QueueWidgetService"
             android:exported="false"

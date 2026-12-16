@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <ImageView
+        android:id="@+id/w_card"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY" />
+    <ImageView
+        android:id="@+id/w_art"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_margin="6dp"
+        android:background="@drawable/widget_art_bg_round"
+        android:clipToOutline="true"
+        android:scaleType="centerCrop" />
+    <ImageView
+        android:id="@+id/w_scrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_margin="6dp"
+        android:background="@drawable/widget_art_bg_round"
+        android:clipToOutline="true"
+        android:src="@drawable/widget_scrim_flat" />
+    <ImageButton
+        android:id="@+id/w_play"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_margin="6dp"
+        android:background="@android:color/transparent"
+        android:contentDescription="Play or pause"
+        android:padding="24dp"
+        android:scaleType="fitCenter" />
+</FrameLayout>

@@ -36,4 +36,18 @@
             android:maxLines="1"
             android:textSize="11sp" />
     </LinearLayout>
+    <TextView
+        android:id="@+id/qi_dur"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginLeft="6dp"
+        android:textSize="11sp" />
+    <ImageButton
+        android:id="@+id/qi_remove"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:background="@android:color/transparent"
+        android:contentDescription="Remove from queue"
+        android:padding="9dp"
+        android:scaleType="fitCenter" />
 </LinearLayout>

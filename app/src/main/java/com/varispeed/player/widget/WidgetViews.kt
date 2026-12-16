@@ -36,31 +36,37 @@ internal const val ACT_FAV = W_PKG + "FAV"
 internal const val ACT_JUMP = W_PKG + "JUMP"
 internal const val ACT_SPEED = W_PKG + "SPEED"
 internal const val ACT_RESUME = W_PKG + "RESUME"
+internal const val ACT_SEEK = W_PKG + "SEEK"
+internal const val ACT_SLEEP = W_PKG + "SLEEP"
+internal const val ACT_TIMEMODE = W_PKG + "TIMEMODE"
 
 /** Read by MainActivity: "now", "shuffle", "daily" or "favorites". */
 const val EXTRA_LAUNCH = "musivar.launch"
 
-enum class WidgetKind { Bar, Big, Art, Queue, Speed, Quick }
+enum class WidgetKind { Bar, Big, Art, Queue, Speed, Quick, Mini, Stats }
 
 /** The app theme turned into the colours a widget needs. */
-internal class Look(val p: Palette, val style: ThemeStyle) {
+internal class Look(
+    val p: Palette, val style: ThemeStyle, val fx: com.varispeed.player.ui.Effects, val dark: Boolean,
+    /** Card opacity 0-100 and corner radius in dp (-1 = the theme's own), from Settings. */
+    val opacity: Int, val radius: Int,
+) {
     val text get() = p.text.toArgb()
     val dim get() = p.text.copy(alpha = 0.7f).toArgb()
     val accent get() = p.wave.toArgb()
     val face get() = p.face.toArgb()
     val track get() = p.text.copy(alpha = 0.2f).toArgb()
     val chip get() = p.light.toArgb()
-    val cardRes: Int
-        get() = when (style) {
-            ThemeStyle.Bevel -> R.drawable.widget_card_0
-            ThemeStyle.Material -> R.drawable.widget_card_24
-            else -> R.drawable.widget_card_8
-        }
 }
 
 internal fun lookOf(ctx: Context): Look {
     val th = ctx.app.themeStore.theme
-    return Look(paletteFor(th, ctx), th.style)
+    val c = th.custom
+    val style = if (c != null) ThemeStyle.fromId(c.base) else th.style
+    val fx = c?.fx ?: com.varispeed.player.ui.Effects.forStyle(style.id)
+    val p = paletteFor(th, ctx)
+    val st = ctx.app.settings
+    return Look(p, style, fx, com.varispeed.player.ui.isDarkPalette(p), st.widgetOpacity.coerceIn(0, 100), st.widgetRadius)
 }
 
 /** Everything about the player the widgets show, read once per refresh. */
@@ -95,10 +101,27 @@ internal fun snapOf(ctx: Context, player: Player): Snap {
 internal object WidgetViews {
     private fun rv(ctx: Context, layout: Int) = RemoteViews(ctx.packageName, layout)
 
-    private fun card(v: RemoteViews, l: Look) {
-        v.setImageViewResource(R.id.w_card, l.cardRes)
-        v.setInt(R.id.w_card, "setColorFilter", l.face)
+    private fun card(v: RemoteViews, ctx: Context, l: Look, w: Int, h: Int) {
+        v.setImageViewBitmap(R.id.w_card, WidgetCard.render(ctx, l, w, h))
+        v.setInt(R.id.w_card, "setColorFilter", 0)
     }
+
+    private val SEEK_IDS = intArrayOf(
+        R.id.w_s0, R.id.w_s1, R.id.w_s2, R.id.w_s3, R.id.w_s4, R.id.w_s5, R.id.w_s6, R.id.w_s7, R.id.w_s8, R.id.w_s9,
+        R.id.w_s10, R.id.w_s11, R.id.w_s12, R.id.w_s13, R.id.w_s14, R.id.w_s15, R.id.w_s16, R.id.w_s17, R.id.w_s18, R.id.w_s19,
+    )
+
+    /** The progress line is 20 invisible tap zones: each one seeks to its part of the song. */
+    private fun seek(v: RemoteViews, ctx: Context, enabled: Boolean, codeBase: Int) {
+        for ((i, id) in SEEK_IDS.withIndex()) {
+            if (enabled) v.setOnClickPendingIntent(id, act(ctx, ACT_SEEK, codeBase + i) { putExtra("frac", (i + 0.5f) / SEEK_IDS.size) })
+            else v.setOnClickPendingIntent(id, open(ctx, null, codeBase + 40))
+        }
+    }
+
+    /** Right-hand time: what is left, or the whole length, as in Now Playing. */
+    fun rightTime(ctx: Context, s: Snap): String =
+        if (s.durMs <= 0) "" else if (ctx.app.settings.timeRemaining) "-" + formatTime((s.durMs - s.posMs).coerceAtLeast(0)) else formatTime(s.durMs)
 
     private fun icon(v: RemoteViews, id: Int, res: Int, color: Int) {
         v.setImageViewResource(id, res)
@@ -163,17 +186,20 @@ internal object WidgetViews {
     }
 
     fun build(kind: WidgetKind, ctx: Context, l: Look, s: Snap, art: Bitmap?, wDp: Int, hDp: Int, id: Int): RemoteViews = when (kind) {
-        WidgetKind.Bar -> bar(ctx, l, s, art, wDp)
+        WidgetKind.Bar -> bar(ctx, l, s, art, wDp, hDp)
         WidgetKind.Big -> big(ctx, l, s, art, wDp, hDp)
-        WidgetKind.Art -> artWidget(ctx, l, s, art, wDp)
-        WidgetKind.Queue -> queue(ctx, l, s, id)
-        WidgetKind.Speed -> speed(ctx, l, s, hDp)
-        WidgetKind.Quick -> quick(ctx, l, s, hDp)
+        WidgetKind.Art -> artWidget(ctx, l, s, art, wDp, hDp)
+        WidgetKind.Queue -> queue(ctx, l, s, id, wDp, hDp)
+        WidgetKind.Speed -> speed(ctx, l, s, wDp, hDp)
+        WidgetKind.Quick -> quick(ctx, l, s, wDp, hDp)
+        WidgetKind.Mini -> mini(ctx, l, s, art, wDp, hDp)
+        WidgetKind.Stats -> stats(ctx, l, wDp, hDp)
     }
 
-    private fun bar(ctx: Context, l: Look, s: Snap, art: Bitmap?, w: Int): RemoteViews {
+    private fun bar(ctx: Context, l: Look, s: Snap, art: Bitmap?, w: Int, h: Int): RemoteViews {
         val v = rv(ctx, R.layout.widget_player)
-        card(v, l)
+        card(v, ctx, l, w, h)
+        seek(v, ctx, s.durMs > 0, 700)
         art(v, R.id.w_art, art, l)
         text(v, R.id.w_title, s.title, l.text)
         text(v, R.id.w_artist, s.artist, l.dim)
@@ -190,7 +216,8 @@ internal object WidgetViews {
 
     private fun big(ctx: Context, l: Look, s: Snap, art: Bitmap?, w: Int, h: Int): RemoteViews {
         val v = rv(ctx, R.layout.widget_big)
-        card(v, l)
+        card(v, ctx, l, w, h)
+        seek(v, ctx, s.durMs > 0, 800)
         art(v, R.id.w_art, art, l)
         text(v, R.id.w_title, s.title, l.text)
         text(v, R.id.w_artist, s.artist, l.dim)
@@ -201,10 +228,14 @@ internal object WidgetViews {
         vis(v, R.id.w_speed, abs(s.speed - 1f) > 0.0005f)
         vis(v, R.id.w_times, h >= 130)
         text(v, R.id.w_elapsed, formatTime(s.posMs), l.dim)
-        text(v, R.id.w_remaining, if (s.durMs > 0) "-" + formatTime(s.durMs - s.posMs) else "", l.dim)
+        text(v, R.id.w_remaining, rightTime(ctx, s), l.dim)
+        v.setOnClickPendingIntent(R.id.w_remaining, act(ctx, ACT_TIMEMODE, 207))
         v.setImageViewBitmap(R.id.w_progress, progress(l, frac(s)))
 
         controls(v, ctx, l, s, 200)
+        icon(v, R.id.w_sleep, R.drawable.ic_w_sleep, if (ctx.app.sleepTimer.active) l.accent else l.dim)
+        v.setOnClickPendingIntent(R.id.w_sleep, act(ctx, ACT_SLEEP, 208))
+        vis(v, R.id.w_sleep, w >= 260)
         icon(v, R.id.w_shuffle, R.drawable.ic_w_shuffle, if (s.shuffle) l.accent else l.dim)
         icon(
             v, R.id.w_repeat,
@@ -217,6 +248,8 @@ internal object WidgetViews {
         v.setOnClickPendingIntent(R.id.w_fav, act(ctx, ACT_FAV, 206))
         vis(v, R.id.w_shuffle, w >= 220)
         vis(v, R.id.w_repeat, w >= 220)
+        vis(v, R.id.w_progress, h >= 100)
+        vis(v, R.id.w_seek, h >= 100)
         val now = open(ctx, if (s.has) "now" else null, 210)
         v.setOnClickPendingIntent(R.id.widget_root, now)
         v.setOnClickPendingIntent(R.id.w_art, now)
@@ -224,9 +257,9 @@ internal object WidgetViews {
         return v
     }
 
-    private fun artWidget(ctx: Context, l: Look, s: Snap, art: Bitmap?, w: Int): RemoteViews {
+    private fun artWidget(ctx: Context, l: Look, s: Snap, art: Bitmap?, w: Int, h: Int): RemoteViews {
         val v = rv(ctx, R.layout.widget_art)
-        card(v, l)
+        card(v, ctx, l, w, h)
         val white = 0xFFFFFFFF.toInt()
         art(v, R.id.w_art, art, l)
         // Over a cover the text sits on a dark fade and is white; without one it uses the theme text colour.
@@ -245,10 +278,16 @@ internal object WidgetViews {
         return v
     }
 
-    private fun queue(ctx: Context, l: Look, s: Snap, id: Int): RemoteViews {
+    private fun queue(ctx: Context, l: Look, s: Snap, id: Int, w: Int, h: Int): RemoteViews {
         val v = rv(ctx, R.layout.widget_queue)
-        card(v, l)
-        text(v, R.id.w_header, if (s.queueSize > 0) "Up next · ${s.queueSize} in queue" else "Up next", l.text)
+        card(v, ctx, l, w, h)
+        text(v, R.id.w_header, if (s.queueSize > 0) ctx.app.queues.activeName else "Up next", l.text)
+        text(
+            v, R.id.w_sub,
+            if (s.queueSize > 0) "${s.queueSize} songs · ${formatTime(QueueSnapshot.totalMs)} · ${formatTime(QueueSnapshot.leftMs)} left" else "",
+            l.dim,
+        )
+        vis(v, R.id.w_sub, s.queueSize > 0 && h >= 120)
         text(v, R.id.w_empty, "Nothing queued. Tap to open MusivaR.", l.dim)
         controls(v, ctx, l, s, 400)
         val svc = Intent(ctx, QueueWidgetService::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
@@ -264,9 +303,9 @@ internal object WidgetViews {
         return v
     }
 
-    private fun speed(ctx: Context, l: Look, s: Snap, h: Int): RemoteViews {
+    private fun speed(ctx: Context, l: Look, s: Snap, w: Int, h: Int): RemoteViews {
         val v = rv(ctx, R.layout.widget_speed)
-        card(v, l)
+        card(v, ctx, l, w, h)
         val st = rateToSemitones(s.speed.toDouble())
         text(v, R.id.w_caption, "Varispeed", l.dim)
         text(v, R.id.w_song, if (s.has) s.title else "", l.dim)
@@ -282,6 +321,15 @@ internal object WidgetViews {
             v.setOnClickPendingIntent(bid, act(ctx, ACT_SPEED, code) { putExtra("delta", delta) })
         }
         v.setOnClickPendingIntent(R.id.b_reset, act(ctx, ACT_SPEED, 502) { putExtra("reset", true) })
+        // Fine row: half a semitone, one cent-ish step, and snap to the nearest semitone.
+        val fine = listOf(
+            Triple(R.id.b_m05, -0.5, 520), Triple(R.id.b_m001, -0.01, 521), Triple(R.id.b_p001, 0.01, 523), Triple(R.id.b_p05, 0.5, 524),
+        )
+        for ((bid, delta, code) in fine) v.setOnClickPendingIntent(bid, act(ctx, ACT_SPEED, code) { putExtra("delta", delta) })
+        v.setOnClickPendingIntent(R.id.b_snap, act(ctx, ACT_SPEED, 522) { putExtra("snap", true) })
+        for (bg in intArrayOf(R.id.b_m05_bg, R.id.b_m001_bg, R.id.b_snap_bg, R.id.b_p001_bg, R.id.b_p05_bg)) v.setInt(bg, "setColorFilter", l.chip)
+        for (lbl in intArrayOf(R.id.b_m05_label, R.id.b_m001_label, R.id.b_snap_label, R.id.b_p001_label, R.id.b_p05_label)) v.setTextColor(lbl, l.text)
+        vis(v, R.id.w_row2, h >= 150)
         for (bg in intArrayOf(R.id.b_m1_bg, R.id.b_m01_bg, R.id.b_p01_bg, R.id.b_p1_bg)) v.setInt(bg, "setColorFilter", l.chip)
         v.setInt(R.id.b_reset_bg, "setColorFilter", if (off) l.p.selection.toArgb() else l.chip)
         for (lbl in intArrayOf(R.id.b_m1_label, R.id.b_m01_label, R.id.b_p01_label, R.id.b_p1_label)) v.setTextColor(lbl, l.text)
@@ -290,9 +338,9 @@ internal object WidgetViews {
         return v
     }
 
-    private fun quick(ctx: Context, l: Look, s: Snap, h: Int): RemoteViews {
+    private fun quick(ctx: Context, l: Look, s: Snap, w: Int, h: Int): RemoteViews {
         val v = rv(ctx, R.layout.widget_quick)
-        card(v, l)
+        card(v, ctx, l, w, h)
         fun btn(box: Int, iconId: Int, labelId: Int, res: Int, pi: PendingIntent) {
             icon(v, iconId, res, l.accent)
             v.setTextColor(labelId, l.text)
@@ -307,6 +355,34 @@ internal object WidgetViews {
             if (s.playing) R.drawable.ic_w_pause else R.drawable.ic_w_play, act(ctx, ACT_RESUME, 603),
         )
         v.setTextViewText(R.id.q_resume_label, if (s.playing) "Pause" else "Resume")
+        return v
+    }
+
+    private fun mini(ctx: Context, l: Look, s: Snap, art: Bitmap?, w: Int, h: Int): RemoteViews {
+        val v = rv(ctx, R.layout.widget_mini)
+        card(v, ctx, l, w, h)
+        art(v, R.id.w_art, art, l)
+        vis(v, R.id.w_scrim, art != null)
+        icon(v, R.id.w_play, if (s.playing) R.drawable.ic_w_pause else R.drawable.ic_w_play, if (art != null) 0xFFFFFFFF.toInt() else l.text)
+        v.setOnClickPendingIntent(R.id.w_play, act(ctx, ACT_PLAY, 900))
+        v.setOnClickPendingIntent(R.id.w_art, open(ctx, if (s.has) "now" else null, 901))
+        return v
+    }
+
+    private fun stats(ctx: Context, l: Look, w: Int, h: Int): RemoteViews {
+        val v = rv(ctx, R.layout.widget_stats)
+        card(v, ctx, l, w, h)
+        val d = WidgetStats.get(ctx)
+        text(v, R.id.s_caption, "Listening", l.dim)
+        text(v, R.id.s_today, d.today.toString(), l.accent)
+        text(v, R.id.s_week, d.week.toString(), l.accent)
+        text(v, R.id.s_today_l, "plays today", l.dim)
+        text(v, R.id.s_week_l, "last 7 days", l.dim)
+        text(v, R.id.s_artist, if (d.topArtist.isEmpty()) "No plays this week yet" else "Artist: ${d.topArtist} (${d.topArtistPlays})", l.text)
+        text(v, R.id.s_song, if (d.topSong.isEmpty()) "" else "Song: ${d.topSong} (${d.topSongPlays})", l.text)
+        vis(v, R.id.s_song, h >= 120 && d.topSong.isNotEmpty())
+        vis(v, R.id.s_artist, h >= 100)
+        v.setOnClickPendingIntent(R.id.widget_root, open(ctx, null, 910))
         return v
     }
 }

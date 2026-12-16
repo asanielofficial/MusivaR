@@ -70,6 +70,12 @@ class SpeedWidget : BaseWidget()
 @UnstableApi
 class QuickWidget : BaseWidget()
 
+@UnstableApi
+class MiniWidget : BaseWidget()
+
+@UnstableApi
+class StatsWidget : BaseWidget()
+
 /** Keeps every placed widget in step with the player. */
 @UnstableApi
 class WidgetUpdater(private val context: Context, private val player: Player) : Player.Listener {
@@ -93,6 +99,8 @@ class WidgetUpdater(private val context: Context, private val player: Player) : 
         QueueWidget::class.java to WidgetKind.Queue,
         SpeedWidget::class.java to WidgetKind.Speed,
         QuickWidget::class.java to WidgetKind.Quick,
+        MiniWidget::class.java to WidgetKind.Mini,
+        StatsWidget::class.java to WidgetKind.Stats,
     )
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -186,6 +194,7 @@ class WidgetUpdater(private val context: Context, private val player: Player) : 
                 out.add(
                     QueueEntry(
                         index = i, id = mi.mediaId, title = md.title?.toString() ?: "", artist = md.artist?.toString().orEmpty(),
+                        durationMs = md.durationMs ?: 0L,
                         uri = mi.localConfiguration?.uri, folder = File(mi.mediaId).parent, current = i == cur,
                     )
                 )
@@ -194,6 +203,16 @@ class WidgetUpdater(private val context: Context, private val player: Player) : 
             }
         }
         QueueSnapshot.items = out
+        var total = 0L
+        var left = 0L
+        val curIdx = player.currentMediaItemIndex
+        for (i in 0 until player.mediaItemCount) {
+            val dm = player.getMediaItemAt(i).mediaMetadata.durationMs ?: 0L
+            total += dm
+            if (i >= curIdx) left += dm
+        }
+        QueueSnapshot.totalMs = total
+        QueueSnapshot.leftMs = left
     }
 
     private fun pushAll(art: Bitmap?) {
@@ -256,7 +275,7 @@ class WidgetUpdater(private val context: Context, private val player: Player) : 
                 val rv = RemoteViews(context.packageName, R.layout.widget_big)
                 rv.setImageViewBitmap(R.id.w_progress, bmp)
                 rv.setTextViewText(R.id.w_elapsed, formatTime(s.posMs))
-                rv.setTextViewText(R.id.w_remaining, if (s.durMs > 0) "-" + formatTime(s.durMs - s.posMs) else "")
+                rv.setTextViewText(R.id.w_remaining, WidgetViews.rightTime(context, s))
                 mgr.partiallyUpdateAppWidget(big, rv)
             }
         } catch (_: Exception) {

@@ -60,6 +60,10 @@ class AppSettings(private val prefs: SharedPreferences) {
     /** What starting a playlist, album or song does while a queue is active: 0 opens a new queue (the old one stays), 1 replaces the queue, 2 asks. */
     var newQueueMode by PrefInt(prefs, "s_new_queue", 0)
 
+    /** Home-screen widgets: how opaque the card is (0-100) and its corner radius in dp (-1 = the theme's own). */
+    var widgetOpacity by PrefInt(prefs, "w_opacity", 100)
+    var widgetRadius by PrefInt(prefs, "w_radius", -1)
+
     /** File converter: delete the originals after converting (the dialog's checkbox starts from this). */
     var convReplace by PrefBool(prefs, "conv_replace", true)
     var convFormat by PrefInt(prefs, "conv_format", 0)

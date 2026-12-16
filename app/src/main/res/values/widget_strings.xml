@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_desc_bar">Compact player: cover, title, previous, play/pause, next and a progress line. Shrinks to a small strip.</string>
-    <string name="widget_desc_big">Full player: cover, titles, progress with times, shuffle, repeat, favorite heart and speed readout.</string>
+    <string name="widget_desc_big">Full player: cover, titles, tappable progress with elapsed/remaining times, shuffle, repeat, sleep timer, favorite heart and speed readout.</string>
     <string name="widget_desc_art">Square cover widget. Tap the cover to open Now Playing.</string>
-    <string name="widget_desc_queue">Scrollable Up next list. Tap a song to jump to it.</string>
+    <string name="widget_desc_queue">Scrollable Up next list with queue name and total time. Tap a song to jump to it, ✕ to remove it.</string>
     <string name="widget_desc_speed">Varispeed controls: change speed and pitch in semitones from the home screen.</string>
     <string name="widget_desc_quick">One-tap buttons: Shuffle all, Daily mix, Favorites, Resume.</string>
+    <string name="widget_desc_mini">Round cover with play/pause. Tap to play or pause.</string>
+    <string name="widget_desc_stats">Plays today and this week, most played artist and song of the week.</string>
 </resources>

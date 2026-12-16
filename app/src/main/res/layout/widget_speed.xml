@@ -171,5 +171,122 @@
                     android:textStyle="bold" />
             </FrameLayout>
         </LinearLayout>
+        <LinearLayout
+            android:id="@+id/w_row2"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+            <FrameLayout
+                android:id="@+id/b_m05"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_marginLeft="3dp"
+                android:layout_marginRight="3dp"
+                android:layout_weight="1">
+                <ImageView
+                    android:id="@+id/b_m05_bg"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_chip" />
+                <TextView
+                    android:id="@+id/b_m05_label"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:text="-.5"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </FrameLayout>
+            <FrameLayout
+                android:id="@+id/b_m001"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_marginLeft="3dp"
+                android:layout_marginRight="3dp"
+                android:layout_weight="1">
+                <ImageView
+                    android:id="@+id/b_m001_bg"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_chip" />
+                <TextView
+                    android:id="@+id/b_m001_label"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:text="-.01"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </FrameLayout>
+            <FrameLayout
+                android:id="@+id/b_snap"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_marginLeft="3dp"
+                android:layout_marginRight="3dp"
+                android:layout_weight="1">
+                <ImageView
+                    android:id="@+id/b_snap_bg"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_chip" />
+                <TextView
+                    android:id="@+id/b_snap_label"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:text="snap"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </FrameLayout>
+            <FrameLayout
+                android:id="@+id/b_p001"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_marginLeft="3dp"
+                android:layout_marginRight="3dp"
+                android:layout_weight="1">
+                <ImageView
+                    android:id="@+id/b_p001_bg"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_chip" />
+                <TextView
+                    android:id="@+id/b_p001_label"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:text="+.01"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </FrameLayout>
+            <FrameLayout
+                android:id="@+id/b_p05"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_marginLeft="3dp"
+                android:layout_marginRight="3dp"
+                android:layout_weight="1">
+                <ImageView
+                    android:id="@+id/b_p05_bg"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_chip" />
+                <TextView
+                    android:id="@+id/b_p05_label"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:text="+.5"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </FrameLayout>
+        </LinearLayout>
     </LinearLayout>
 </FrameLayout>
