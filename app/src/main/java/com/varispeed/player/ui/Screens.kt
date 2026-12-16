@@ -993,6 +993,7 @@ fun SongList(
                             Box {
                                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
                                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                    DropdownMenuItem(text = { Text("Info") }, onClick = { menu = false; actions.fileOp(FileOp.Info(s)) })
                                     DropdownMenuItem(text = { Text("Play next") }, onClick = { menu = false; actions.playNext(s) })
                                     DropdownMenuItem(text = { Text("Add to queue") }, onClick = { menu = false; actions.enqueue(s) })
                                     DropdownMenuItem(text = { Text("Add to playlist…") }, onClick = { menu = false; actions.addToPlaylist(s) })

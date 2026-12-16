@@ -48,6 +48,7 @@ sealed interface FileOp {
     data class MoveFolder(val path: String) : FileOp
     data class DeleteFolder(val path: String) : FileOp
     data class TransferStats(val song: Song) : FileOp
+    data class Info(val song: Song) : FileOp
     data class Convert(val songs: List<Song>, val what: String) : FileOp
 }
 
@@ -168,6 +169,10 @@ fun FileOpHost(op: FileOp?, songs: List<Song>, vm: LibraryViewModel, toast: (Str
             )
         }
         is FileOp.Convert -> ConvertDialog(op, vm, onDone)
+        is FileOp.Info -> {
+            val a = LocalContext.current.app
+            SongDetailsDialog(op.song, onLocate = { onDone(); a.pendingLocate = it }, onDismiss = onDone)
+        }
         is FileOp.TransferStats -> {
             var target by remember(op) { mutableStateOf<Song?>(null) }
             val t = target
@@ -279,4 +284,56 @@ fun ConvertProgressHost() {
             confirmButton = { AppButton(onClick = { c.dismissSummary() }) { Text("OK") } },
         )
     }
+}
+
+
+/** Everything known about a song in the library: tags, file, and listening stats. */
+@Composable
+fun SongDetailsDialog(song: Song, onLocate: (String) -> Unit, onDismiss: () -> Unit) {
+    val app = LocalContext.current.app
+    val stats by androidx.compose.runtime.produceState<com.varispeed.player.data.StatsEntity?>(null, song.statsKey) {
+        value = runCatching { app.db.statsDao().get(song.statsKey) }.getOrNull()
+    }
+    val fav = app.favorites.isFav(song.statsKey)
+    val fmtDate = { ms: Long -> java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(ms)) }
+    val rows = buildList {
+        add("Artist" to song.artist)
+        add("Album" to song.album)
+        if (song.albumArtist.isNotBlank()) add("Album artist" to song.albumArtist)
+        if (song.genre.isNotBlank()) add("Genre" to song.genre)
+        if (song.year > 0) add("Year" to song.year.toString())
+        if (song.trackNo > 0) add("Track" to (if (song.disc > 0) "${song.disc}-" else "") + song.trackNo)
+        if (song.durationMs > 0) add("Length" to formatTime(song.durationMs))
+        if (song.dateAdded > 0) add("Added" to fmtDate(song.dateAdded * 1000))
+        val st = stats
+        add("Plays" to ((st?.playCount ?: 0).toString() + if ((st?.lastPlayed ?: 0L) > 0) " (last ${fmtDate(st!!.lastPlayed)})" else ""))
+        if (st?.rate != null && kotlin.math.abs(st.rate - 1.0) > 0.0005) add("Saved speed" to "%+.2f semitones".format(rateToSemitones(st.rate)))
+        if (fav) add("Favorite" to "Yes")
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Info") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(song.title, style = MaterialTheme.typography.titleSmall)
+                rows.forEach { (k, v) ->
+                    Text(k, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelMedium)
+                    Text(v)
+                }
+                if (song.isOnline) {
+                    Text("Source", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelMedium)
+                    Text(com.varispeed.player.ytdl.Stream.urlOf(song.path.removePrefix("ytm:")) ?: song.path)
+                } else {
+                    Text("File name", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelMedium)
+                    Text(song.path.substringAfterLast('/'))
+                    Text("Path (tap to show in Files)", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        song.path, color = MaterialTheme.colorScheme.primary, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                        modifier = Modifier.clickable { onLocate(song.folder) },
+                    )
+                }
+            }
+        },
+        confirmButton = { AppButton(onClick = onDismiss) { Text("Close") } },
+    )
 }

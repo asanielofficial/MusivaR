@@ -52,6 +52,31 @@ import com.varispeed.player.ytdl.isCollection
 import com.varispeed.player.ytdl.sectionsOf
 import com.varispeed.player.ytdl.SearchSource
 
+/** What the Info option on an online row shows. */
+private class OnlineInfoData(val title: String, val lines: List<Pair<String, String>>)
+private var onlineInfo by androidx.compose.runtime.mutableStateOf<OnlineInfoData?>(null)
+
+private fun infoOf(title: String, vararg lines: Pair<String, String>) = OnlineInfoData(title, lines.filter { it.second.isNotBlank() })
+
+@Composable
+private fun OnlineInfoDialog() {
+    val d = onlineInfo ?: return
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { onlineInfo = null },
+        title = { Text("Info") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(d.title, style = MaterialTheme.typography.titleSmall)
+                d.lines.forEach { (k, v) ->
+                    Text(k, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelMedium)
+                    Text(v)
+                }
+            }
+        },
+        confirmButton = { AppButton(onClick = { onlineInfo = null }) { Text("Close") } },
+    )
+}
+
 private fun fmt(sec: Int) = if (sec <= 0) "" else "%d:%02d".format(sec / 60, sec % 60)
 
 /** Bottom bar while rows are ticked: how many, their total length, and what to do with them. */
@@ -74,17 +99,21 @@ private fun RowButtons(
     onPlay: () -> Unit, saved: Boolean, onAdd: (() -> Unit)?, onDownload: () -> Unit, downloaded: Boolean = false,
     onNext: (() -> Unit)? = null, onQueue: (() -> Unit)? = null,
     fav: Boolean? = null, onFav: (() -> Unit)? = null,
+    info: (() -> OnlineInfoData)? = null,
 ) {
     if (fav != null && onFav != null) IconButton(onClick = onFav, modifier = Modifier.size(40.dp)) {
         Icon(if (fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, if (fav) "Remove from favorites" else "Add to favorites")
     }
-    if (onNext != null && onQueue != null) {
+    if ((onNext != null && onQueue != null) || info != null) {
         var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
         Box {
             IconButton(onClick = { open = true }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.MoreVert, "More") }
             androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                androidx.compose.material3.DropdownMenuItem(text = { Text("Play next") }, onClick = { open = false; onNext() })
-                androidx.compose.material3.DropdownMenuItem(text = { Text("Add to queue") }, onClick = { open = false; onQueue() })
+                if (onNext != null && onQueue != null) {
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("Play next") }, onClick = { open = false; onNext() })
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("Add to queue") }, onClick = { open = false; onQueue() })
+                }
+                if (info != null) androidx.compose.material3.DropdownMenuItem(text = { Text("Info") }, onClick = { open = false; onlineInfo = info() })
             }
         }
     }
@@ -131,6 +160,7 @@ private fun Modifier.clickableRow(onClick: () -> Unit) = this.then(Modifier.clic
 @UnstableApi
 @Composable
 fun OnlineSearchTab(search: OnlineSearch) {
+    OnlineInfoDialog()
     val ctx = LocalContext.current
     val lib = ctx.app.onlineLibrary
     val favs = ctx.app.favorites
@@ -170,6 +200,7 @@ fun OnlineSearchTab(search: OnlineSearch) {
                                 onDownload = { search.downloadEntry(e) }, downloaded = t?.localPath != null,
                                 onNext = { search.queueEntry(e, true) }, onQueue = { search.queueEntry(e, false) },
                                 fav = t?.let { favs.isFav(statsKeyOf(it.title, it.artist)) }, onFav = t?.let { x -> { favs.toggle(statsKeyOf(x.title, x.artist)) } },
+                                info = { infoOf(e.title, "Uploader" to e.uploader.removeSuffix(" - Topic"), "Length" to fmt(e.durationSec), "Link" to e.url, "In library" to if (t != null) (if (t.localPath != null) "Yes, downloaded" else "Yes, streams") else "") },
                             )
                         }
                     }
@@ -247,6 +278,7 @@ fun OnlineSearchTab(search: OnlineSearch) {
                             onDownload = { search.downloadSaved(t) }, downloaded = t.localPath != null,
                             onNext = { search.queueSaved(t, true) }, onQueue = { search.queueSaved(t, false) },
                             fav = favs.isFav(statsKeyOf(t.title, t.artist)), onFav = { favs.toggle(statsKeyOf(t.title, t.artist)) },
+                            info = { infoOf(t.title, "Artist" to t.artist, "Album" to t.album, "Length" to fmt(t.durationSec), "Link" to (Stream.urlOf(t.id) ?: t.id), "Downloaded file" to (t.localPath ?: "")) },
                         )
                         IconButton(onClick = { lib.remove(t.id) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Close, "Remove") }
                     }
@@ -290,6 +322,7 @@ fun OnlineSearchTab(search: OnlineSearch) {
                             RowButtons(
                                 onPlay = { search.playCollection(e) }, saved = false, onAdd = { search.addCollection(e) },
                                 onDownload = { search.downloadCollection(e) },
+                                info = { infoOf(e.title, "Uploader" to e.uploader.removeSuffix(" - Topic"), "Link" to e.url) },
                             )
                         }
                     } else {
@@ -301,6 +334,7 @@ fun OnlineSearchTab(search: OnlineSearch) {
                                 downloaded = t?.localPath != null,
                                 onNext = { search.queueEntry(e, true) }, onQueue = { search.queueEntry(e, false) },
                                 fav = t?.let { favs.isFav(statsKeyOf(it.title, it.artist)) }, onFav = t?.let { x -> { favs.toggle(statsKeyOf(x.title, x.artist)) } },
+                                info = { infoOf(e.title, "Uploader" to e.uploader.removeSuffix(" - Topic"), "Length" to fmt(e.durationSec), "Link" to e.url, "In library" to if (t != null) (if (t.localPath != null) "Yes, downloaded" else "Yes, streams") else "") },
                             )
                         }
                     }
