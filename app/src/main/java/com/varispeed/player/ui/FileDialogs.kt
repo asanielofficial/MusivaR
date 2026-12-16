@@ -234,7 +234,7 @@ private fun ConvertDialog(op: FileOp.Convert, vm: LibraryViewModel, onDone: () -
                     if (format == ConvFormat.Flac) ToggleRow("16-bit", bit16, { bit16 = it }, "Reduce 24-bit files to 16-bit for smaller files")
                 }
                 ToggleRow("Delete originals afterwards", replace, { replace = it }, "Each original is removed only after its conversion succeeded. Playlists switch to the new file.")
-                Text("Tags and cover art are kept (Opus files don't carry the cover). Keep the app open while converting.", style = MaterialTheme.typography.bodySmall)
+                Text("Tags and cover art are kept (a folder cover.jpg is used if the song has no embedded cover), and listening stats follow the file. Keep the app open while converting.", style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = {

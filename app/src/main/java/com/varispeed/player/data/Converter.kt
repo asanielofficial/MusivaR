@@ -65,6 +65,7 @@ class Converter(private val app: VarispeedApp) {
             var ok = 0
             var skipped = 0
             val scan = ArrayList<String>()
+            val carry = ArrayList<Triple<Song, String, Boolean>>() // original, new file, original removed
             val bin = runCatching { Ytdl.ensureInit(app); findFfmpeg(app) }.getOrNull()
             for (s in list) {
                 if (cancelled) break
@@ -73,7 +74,7 @@ class Converter(private val app: VarispeedApp) {
                     if (bin == null) throw IllegalStateException("ffmpeg isn't available on this device")
                     when (val r = convertOne(bin, s, o)) {
                         null -> skipped++
-                        else -> { ok++; scan += r.scan; r.repath?.let { (a, b) -> runCatching { app.db.playlistDao().repath(a, b) } } }
+                        else -> { ok++; scan += r.scan; carry += Triple(s, r.target, r.replaced); r.repath?.let { (a, b) -> runCatching { app.db.playlistDao().repath(a, b) } } }
                     }
                 } catch (e: Exception) {
                     if (!cancelled) failures += "${s.title}: ${e.message?.lines()?.lastOrNull { it.isNotBlank() } ?: e.javaClass.simpleName}"
@@ -86,9 +87,22 @@ class Converter(private val app: VarispeedApp) {
                 MediaScannerConnection.scanFile(app, paths, null) { _, _ -> latch.countDown() }
                 latch.await(60, TimeUnit.SECONDS)
             }
+            // If the converted file reads as a different title/artist (tags can change in conversion), history follows it.
+            var carried = 0
+            for ((song, newPath, removed) in carry) runCatching {
+                val key = keyOfFile(newPath) ?: return@runCatching
+                if (key != song.statsKey) {
+                    StatsKeys.carryOver(app.db, song.statsKey, key, move = removed)
+                    app.playLog.rekey(song.statsKey, key, removed)
+                    app.skipLog.rekey(song.statsKey, key, removed)
+                    if (app.favorites.isFav(song.statsKey)) { app.favorites.set(key, true); if (removed) app.favorites.set(song.statsKey, false) }
+                    carried++
+                }
+            }
             summary = buildString {
                 append(if (cancelled) "Stopped. " else "Done. ")
                 append("Converted $ok")
+                if (carried > 0) append(" (stats moved to the new tags for $carried)")
                 if (skipped > 0) append(", skipped $skipped already in ${o.format.ext.uppercase()}")
                 if (failures.isNotEmpty()) append(", failed ${failures.size}:\n" + failures.take(6).joinToString("\n") { "• $it" })
             }
@@ -97,7 +111,7 @@ class Converter(private val app: VarispeedApp) {
         }
     }
 
-    private class Done(val scan: List<String>, val repath: Pair<String, String>?)
+    private class Done(val scan: List<String>, val repath: Pair<String, String>?, val target: String, val replaced: Boolean)
 
     /** Returns null when the song is already in the target format. */
     private fun convertOne(bin: File, s: Song, o: ConvOptions): Done? {
@@ -108,26 +122,67 @@ class Converter(private val app: VarispeedApp) {
         var n = 1
         while (target.exists()) target = File(src.parentFile, "${src.nameWithoutExtension} (${n++}).${o.format.ext}")
         val tmp = File(src.parentFile, ".${target.name}.part")
+        val work = File(app.cacheDir, "conv-" + System.nanoTime()).also { it.mkdirs() }
         try {
-            val withCover = o.format == ConvFormat.Flac
-            var r = run(bin, args(src, tmp, o, withCover))
-            if (r.first != 0 && withCover && !cancelled) { tmp.delete(); r = run(bin, args(src, tmp, o, false)) }
+            val cover = extractCover(bin, src, work)
+            val meta = if (o.format == ConvFormat.Opus && cover != null) opusMeta(bin, src, cover, work) else null
+            var r = run(bin, args(src, tmp, o, cover, meta))
+            if (r.first != 0 && (cover != null || meta != null) && !cancelled) { tmp.delete(); r = run(bin, args(src, tmp, o, null, null)) }
             if (cancelled) throw IllegalStateException("cancelled")
             if (r.first != 0 || !tmp.isFile || tmp.length() == 0L) throw IllegalStateException(r.second.ifBlank { "ffmpeg failed (code ${r.first})" })
             if (!tmp.renameTo(target)) throw IllegalStateException("couldn't save the converted file")
         } finally {
             tmp.delete()
+            work.deleteRecursively()
         }
         val scan = arrayListOf(target.path)
         var repath: Pair<String, String>? = null
         if (o.replace && src.delete()) { scan += src.path; repath = src.path to target.path }
-        return Done(scan, repath)
+        return Done(scan, repath, target.path, repath != null)
     }
 
-    private fun args(src: File, out: File, o: ConvOptions, cover: Boolean): List<String> {
-        val a = arrayListOf("-nostdin", "-y", "-v", "error", "-i", src.path, "-map", "0:a:0")
-        if (cover) { a += listOf("-map", "0:v:0?", "-c:v", "copy", "-disposition:v", "attached_pic") }
-        a += listOf("-map_metadata", "0")
+    /** The song's cover as a JPEG no wider than 1000 px: the embedded picture, else cover/folder/front.jpg|png next to it. */
+    private fun extractCover(bin: File, src: File, work: File): File? {
+        val out = File(work, "cover.jpg")
+        fun tryFrom(input: File): Boolean {
+            out.delete()
+            val r = run(bin, listOf("-nostdin", "-y", "-v", "error", "-i", input.path, "-map", "0:v:0", "-frames:v", "1",
+                "-vf", "scale='min(1000,iw)':-2", "-q:v", "2", out.path))
+            return r.first == 0 && out.isFile && out.length() > 0
+        }
+        if (tryFrom(src)) return out
+        val dir = src.parentFile ?: return null
+        val names = listOf("cover", "folder", "front", "album", "albumart")
+        val img = dir.listFiles { f -> f.isFile && f.extension.lowercase() in setOf("jpg", "jpeg", "png") && f.nameWithoutExtension.lowercase() in names }
+            ?.minByOrNull { names.indexOf(it.nameWithoutExtension.lowercase()) }
+        return if (img != null && tryFrom(img)) out else null
+    }
+
+    /** The source's tags as an ffmpeg metadata file with the cover added as a Vorbis METADATA_BLOCK_PICTURE (how Opus carries covers). */
+    private fun opusMeta(bin: File, src: File, cover: File, work: File): File? {
+        val meta = File(work, "tags.ffmeta")
+        val r = run(bin, listOf("-nostdin", "-y", "-v", "error", "-i", src.path, "-f", "ffmetadata", meta.path))
+        if (r.first != 0 || !meta.isFile) return null
+        val img = cover.readBytes()
+        val mime = "image/jpeg".toByteArray()
+        val bo = java.io.ByteArrayOutputStream()
+        val d = java.io.DataOutputStream(bo)
+        d.writeInt(3); d.writeInt(mime.size); d.write(mime); d.writeInt(0) // front cover, no description
+        d.writeInt(0); d.writeInt(0); d.writeInt(0); d.writeInt(0) // width, height, depth, colours: readers work them out
+        d.writeInt(img.size); d.write(img)
+        val b64 = android.util.Base64.encodeToString(bo.toByteArray(), android.util.Base64.NO_WRAP)
+        meta.appendText("\nMETADATA_BLOCK_PICTURE=" + b64.replace("=", "\\=") + "\n")
+        return meta
+    }
+
+    private fun args(src: File, out: File, o: ConvOptions, cover: File?, meta: File?): List<String> {
+        val a = arrayListOf("-nostdin", "-y", "-v", "error", "-i", src.path)
+        var next = 1
+        val coverIdx = if (cover != null && o.format == ConvFormat.Flac) { a += listOf("-i", cover.path); next++ } else -1
+        val metaIdx = if (meta != null) { a += listOf("-i", meta.path); next++ } else -1
+        a += listOf("-map", "0:a:0")
+        if (coverIdx > 0) a += listOf("-map", "$coverIdx:v:0", "-c:v", "copy", "-disposition:v", "attached_pic")
+        a += listOf("-map_metadata", if (metaIdx > 0) "$metaIdx" else "0")
         when (o.format) {
             ConvFormat.Opus -> {
                 a += listOf("-c:a", "libopus", "-b:a", "${o.kbps.coerceIn(8, 510)}k", "-vbr", "on")
@@ -157,6 +212,21 @@ class Converter(private val app: VarispeedApp) {
         val code = p.waitFor()
         proc = null
         return code to tail.joinToString("\n")
+    }
+
+    /** Title + artist of a file as the media library now reads them, as a stats key. */
+    private fun keyOfFile(path: String): String? {
+        val c = app.contentResolver.query(
+            android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            arrayOf(android.provider.MediaStore.Audio.Media.TITLE, android.provider.MediaStore.Audio.Media.ARTIST),
+            "${android.provider.MediaStore.Audio.Media.DATA} = ?", arrayOf(path), null,
+        ) ?: return null
+        c.use {
+            if (!it.moveToFirst()) return null
+            val title = it.getString(0) ?: return null
+            val artist = it.getString(1)?.takeUnless { a -> a == "<unknown>" } ?: "Unknown artist"
+            return statsKeyOf(title, artist)
+        }
     }
 
     companion object {
