@@ -295,7 +295,7 @@ private fun MatchPicker(job: DlJob, onPick: (String) -> Unit, onDismiss: () -> U
         }
         r.onSuccess { list = it }.onFailure { error = it.message ?: "Search failed" }
     }
-    androidx.compose.material3.AlertDialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Pick the right upload", maxLines = 2) },
         text = {

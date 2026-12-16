@@ -42,7 +42,6 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.platform.LocalContext
 import com.varispeed.player.app
@@ -401,7 +400,7 @@ fun NowPlaying(
     if (showSleep) SleepTimerDialog(timer, app.settings) { showSleep = false }
     if (showWhy && ui.currentIndex in 0 until exoPlayer.mediaItemCount) SongInfoDialog(exoPlayer, ui.currentIndex, onLocate = { app.pendingLocate = it; showWhy = false }) { showWhy = false }
     pickArtist?.let { list ->
-        androidx.compose.material3.AlertDialog(
+        AlertDialog(
             onDismissRequest = { pickArtist = null },
             title = { Text("Open artist") },
             text = {

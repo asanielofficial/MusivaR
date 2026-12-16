@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -35,7 +34,6 @@ import com.varispeed.player.data.ConvFormat
 import com.varispeed.player.data.ConvOptions
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.ui.platform.LocalContext
 
 /** Something the person asked to do to files; [FileOpHost] shows the matching dialog. */
@@ -269,7 +267,7 @@ fun ConvertProgressHost() {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(c.current, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    LinearProgressIndicator(progress = { if (c.total == 0) 0f else c.done / c.total.toFloat() }, modifier = Modifier.fillMaxWidth())
+                    AppProgress(if (c.total == 0) 0f else c.done / c.total.toFloat(), Modifier.fillMaxWidth())
                     if (c.failures.isNotEmpty()) Text("${c.failures.size} failed so far", style = MaterialTheme.typography.bodySmall)
                 }
             },

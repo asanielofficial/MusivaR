@@ -167,7 +167,7 @@ fun LyricsView(ui: PlayerUi, modifier: Modifier = Modifier) {
     }
 
     if (showPicker) {
-        androidx.compose.material3.AlertDialog(
+        AlertDialog(
             onDismissRequest = { showPicker = false },
             title = { Text("Choose lyrics") },
             text = {
@@ -203,7 +203,7 @@ fun LyricsView(ui: PlayerUi, modifier: Modifier = Modifier) {
     }
     if (showEdit) {
         var text by remember { mutableStateOf(lyrics?.raw.orEmpty()) }
-        androidx.compose.material3.AlertDialog(
+        AlertDialog(
             onDismissRequest = { showEdit = false },
             title = { Text("Edit lyrics") },
             text = {

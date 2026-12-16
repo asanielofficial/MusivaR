@@ -258,7 +258,7 @@ fun BatchTagDialog(
     var year by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val allowed = remember { canWriteFiles() }
-    androidx.compose.material3.AlertDialog(
+    AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text("Edit $count songs") },
         text = {

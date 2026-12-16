@@ -61,7 +61,7 @@ private fun infoOf(title: String, vararg lines: Pair<String, String>) = OnlineIn
 @Composable
 private fun OnlineInfoDialog() {
     val d = onlineInfo ?: return
-    androidx.compose.material3.AlertDialog(
+    AlertDialog(
         onDismissRequest = { onlineInfo = null },
         title = { Text("Info") },
         text = {
@@ -108,7 +108,7 @@ private fun RowButtons(
         var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
         Box {
             IconButton(onClick = { open = true }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.MoreVert, "More") }
-            androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 if (onNext != null && onQueue != null) {
                     androidx.compose.material3.DropdownMenuItem(text = { Text("Play next") }, onClick = { open = false; onNext() })
                     androidx.compose.material3.DropdownMenuItem(text = { Text("Add to queue") }, onClick = { open = false; onQueue() })
@@ -415,7 +415,7 @@ fun SiteDropdown(site: SearchSource, onPick: (SearchSource) -> Unit, modifier: M
     var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     Box(modifier) {
         AppButton(onClick = { open = true }) { Text(site.label + " ▾") }
-        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             SearchSource.entries.forEach { s ->
                 androidx.compose.material3.DropdownMenuItem(text = { Text(s.label + if (s == site) "  ✓" else "") }, onClick = { open = false; onPick(s) })
             }

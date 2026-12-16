@@ -219,7 +219,7 @@ private fun Modifier.glowRing(l: Luna, on: Boolean): Modifier {
 }
 
 /** The window face: the lighter-at-the-top gradient, and for glass the diagonal sheen from the top-left corner. */
-private fun Modifier.windowOverlay(l: Luna): Modifier {
+internal fun Modifier.windowOverlay(l: Luna): Modifier {
     val fx = l.fx
     if (l.flat || (fx.windowGradient <= 0f && fx.windowSheen <= 0f)) return this
     return drawBehind {

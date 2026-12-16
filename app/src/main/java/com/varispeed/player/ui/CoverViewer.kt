@@ -129,7 +129,7 @@ fun ReplaceCoverFlow(onApply: (bytes: ByteArray, wholeAlbum: Boolean) -> Unit, o
     }
     androidx.compose.runtime.LaunchedEffect(Unit) { picker.launch("image/*") }
     val b = bytes ?: return
-    androidx.compose.material3.AlertDialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Replace cover") },
         text = { Text("Put the new image on this song only, or on every song of the album?") },
