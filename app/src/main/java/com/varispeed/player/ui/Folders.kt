@@ -18,6 +18,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.filled.MoreVert
+import com.varispeed.player.app
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -62,13 +67,15 @@ fun FoldersTab(
     onOpen: (String) -> Unit,
     query: String,
     onQuery: (String) -> Unit,
+    onFileOp: (FileOp) -> Unit = {},
 ) {
+    val tick = androidx.compose.ui.platform.LocalContext.current.app.fileTick
     val cur = if (current.isNotEmpty() && (current == root || current.startsWith("$root/"))) current else root
     val tokens = queryTokens(query)
     val sortH = rememberSort("folders", Sort(SortField.Path, true))
     val sort = sortH.value
 
-    val data = remember(songs, cur, query, sort, stats) {
+    val data = remember(songs, cur, query, sort, stats, tick) {
         val prefix = "$cur/"
         val under = ArrayList<Song>()
         val direct = ArrayList<Song>()
@@ -83,7 +90,9 @@ fun FoldersTab(
         }
         fun sortedFolders(l: List<FolderRowData>) = sortByGroup(l, sort, { it.label }, { it.songs }, stats)
         if (tokens.isEmpty()) {
-            val folders = sortedFolders(subSongs.entries.map { FolderRowData("$cur/${it.key}", it.key, it.value.size, it.value) })
+            // Folders on disk with no songs (new or empty ones) are listed too.
+            val empty = runCatching { java.io.File(cur).listFiles { f -> f.isDirectory && !f.name.startsWith(".") && f.name !in subSongs }?.map { FolderRowData(it.path, it.name, 0) } }.getOrNull().orEmpty()
+            val folders = sortedFolders(subSongs.entries.map { FolderRowData("$cur/${it.key}", it.key, it.value.size, it.value) } + empty)
             Triple(folders, sortSongs(direct, sort, stats), sortSongs(under, sort, stats))
         } else {
             // Searching: any folder below here whose name matches, and any song below here that matches.
@@ -114,11 +123,12 @@ fun FoldersTab(
             SearchField(query, onQuery, "Search in this folder", Modifier.weight(1f))
             SortButton(sort, FOLDER_FIELDS, Modifier.padding(start = 8.dp)) { sortH.set(it) }
         }
-        if (everything.isNotEmpty()) {
-            Row(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (everything.isNotEmpty()) {
                 AppButton(onClick = { playList(everything, 0) }) { Text("Play all ${everything.size}") }
                 AppButton(onClick = { playList(everything.shuffled(), 0) }) { Text("Shuffle") }
             }
+            AppButton(onClick = { onFileOp(FileOp.NewFolder(cur)) }) { Text("+ Folder") }
         }
         if (folders.isEmpty() && shown.isEmpty()) NoMatches() else {
             SongList(
@@ -135,6 +145,17 @@ fun FoldersTab(
                                 }
                             },
                             leadingContent = { Icon(Icons.Filled.Folder, null, tint = MaterialTheme.colorScheme.primary) },
+                            trailingContent = {
+                                var menu by remember { mutableStateOf(false) }
+                                androidx.compose.foundation.layout.Box {
+                                    IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Folder actions") }
+                                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                        DropdownMenuItem(text = { Text("Rename…") }, onClick = { menu = false; onFileOp(FileOp.RenameFolder(f.path)) })
+                                        DropdownMenuItem(text = { Text("Move to…") }, onClick = { menu = false; onFileOp(FileOp.MoveFolder(f.path)) })
+                                        DropdownMenuItem(text = { Text("Delete…") }, onClick = { menu = false; onFileOp(FileOp.DeleteFolder(f.path)) })
+                                    }
+                                }
+                            },
                             colors = rowColors(),
                             modifier = Modifier
                                 .background(if (f.path in pickedFolders) LocalLuna.current.p.selection.copy(alpha = 0.35f) else androidx.compose.ui.graphics.Color.Transparent)

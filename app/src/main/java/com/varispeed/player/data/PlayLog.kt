@@ -45,4 +45,20 @@ class PlayLog(context: Context, name: String = "plays.log") {
             return fresh.size
         }
     }
+
+    /** Gives plays logged under [from] to [to] as well. [move] = true takes them away from [from]. Returns how many entries were affected. */
+    fun rekey(from: String, to: String, move: Boolean): Int {
+        synchronized(lock) {
+            val all = readAll()
+            val mine = all.filter { it.key == from }
+            if (mine.isEmpty()) return 0
+            val out = ArrayList<PlayEntry>(all.size + mine.size)
+            for (e in all) {
+                if (e.key == from) { if (!move) out += e; out += PlayEntry(e.at, to) } else out += e
+            }
+            val unique = out.distinct().sortedBy { it.at }
+            file.writeText(unique.joinToString("") { "${it.at}\t${it.key.replace('\t', ' ').replace('\n', ' ')}\n" })
+            return mine.size
+        }
+    }
 }

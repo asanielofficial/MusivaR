@@ -8,6 +8,7 @@ import com.varispeed.player.data.Backup
 import com.varispeed.player.data.LibraryCache
 import com.varispeed.player.data.MediaStoreLoader
 import com.varispeed.player.data.PlaylistEntity
+import com.varispeed.player.data.StatsKeys
 import com.varispeed.player.data.PlaylistIo
 import com.varispeed.player.data.Song
 import androidx.compose.runtime.snapshotFlow
@@ -75,6 +76,45 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             songs.value = loaded
             loading.value = false
             withContext(Dispatchers.IO) { LibraryCache.write(getApplication<Application>(), loaded) }
+        }
+    }
+
+    /** Gives [to] the listening history of [from] (play count, last played, saved speed, favorite, play log). [move] clears [from] afterwards. */
+    fun transferStats(from: Song, to: Song, move: Boolean, toast: (String) -> Unit) {
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val a = from.statsKey
+            val b = to.statsKey
+            if (a == b) { toast("These two songs already share their stats"); return@launch }
+            val n = withContext(Dispatchers.IO) {
+                StatsKeys.carryOver(db, a, b, move)
+                ctx.app.playLog.rekey(a, b, move)
+                ctx.app.skipLog.rekey(a, b, move)
+            }
+            val favs = ctx.app.favorites
+            if (favs.isFav(a)) { favs.set(b, true); if (move) favs.set(a, false) }
+            toast((if (move) "Moved" else "Copied") + " the stats of \"${from.title}\" to \"${to.title}\"" + if (n > 0) " ($n logged plays)" else "")
+        }
+    }
+
+    /** Runs a file operation off the main thread, fixes playlists that pointed at moved files, rescans and reloads the library. */
+    fun runFileOp(toast: (String) -> Unit, op: () -> com.varispeed.player.data.FileOps.Out) {
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val out = withContext(Dispatchers.IO) {
+                val o = runCatching(op).getOrElse { com.varispeed.player.data.FileOps.Out("Failed: ${it.message}") }
+                o.repaths.forEach { (a, b) -> runCatching { db.playlistDao().repath(a, b) } }
+                val paths = o.scan.distinct().toTypedArray()
+                if (paths.isNotEmpty()) {
+                    val latch = java.util.concurrent.CountDownLatch(paths.size)
+                    android.media.MediaScannerConnection.scanFile(ctx, paths, null) { _, _ -> latch.countDown() }
+                    latch.await(30, java.util.concurrent.TimeUnit.SECONDS)
+                }
+                o
+            }
+            ctx.app.fileTick++
+            refresh()
+            toast(out.message)
         }
     }
 

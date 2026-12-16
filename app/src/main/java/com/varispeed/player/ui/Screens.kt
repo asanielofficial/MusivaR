@@ -115,6 +115,7 @@ class SongActions(
     val editTags: (Song) -> Unit,
     val batchTags: (List<Song>) -> Unit,
     val matchOnline: (List<Song>) -> Unit = {},
+    val fileOp: (FileOp) -> Unit = {},
 )
 
 private data class Group(
@@ -202,6 +203,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
     var showStats by remember { mutableStateOf(false) }
     var showDownloads by remember { mutableStateOf(false) }
     var pickFor by remember { mutableStateOf<Song?>(null) }
+    var fileOpReq by remember { mutableStateOf<FileOp?>(null) }
     var editing by remember { mutableStateOf<Song?>(null) }
     var batch by remember { mutableStateOf<List<Song>?>(null) }
     var matchSongs by remember { mutableStateOf<List<Song>?>(null) }
@@ -288,6 +290,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
             editTags = { editing = it },
             batchTags = { batch = it },
             matchOnline = { matchSongs = it },
+            fileOp = { fileOpReq = it },
         )
     }
 
@@ -416,6 +419,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                                 songs, stats, actions, playList,
                                 root = folderRoot, current = folderCur, onOpen = { folderCur = it },
                                 query = folderQuery, onQuery = { folderQuery = it },
+                                onFileOp = { fileOpReq = it },
                             )
 
                             else -> PlaylistsTab(
@@ -471,6 +475,8 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
                 onOpenArtist = { name -> showArtistRank = false; stack = stack + Detail(Kind.Artist, name, name) },
             )
         }
+
+        FileOpHost(fileOpReq, songs, vm, toast) { fileOpReq = null }
 
         batch?.let { list ->
             BatchTagDialog(
@@ -994,6 +1000,10 @@ fun SongList(
                                         onClick = { menu = false; favorites.toggle(s.statsKey) },
                                     )
                                     if (!s.isOnline) DropdownMenuItem(text = { Text("Edit tags…") }, onClick = { menu = false; actions.editTags(s) })
+                                    if (!s.isOnline) DropdownMenuItem(text = { Text("Rename file…") }, onClick = { menu = false; actions.fileOp(FileOp.RenameSong(s)) })
+                                    if (!s.isOnline) DropdownMenuItem(text = { Text("Move to…") }, onClick = { menu = false; actions.fileOp(FileOp.MoveSongs(listOf(s))) })
+                                    DropdownMenuItem(text = { Text("Transfer stats…") }, onClick = { menu = false; actions.fileOp(FileOp.TransferStats(s)) })
+                                    if (!s.isOnline) DropdownMenuItem(text = { Text("Delete…") }, onClick = { menu = false; actions.fileOp(FileOp.DeleteSongs(listOf(s))) })
                                     DropdownMenuItem(text = { Text("Select") }, onClick = { menu = false; selected = selected + i })
                                     if (onRemove != null) {
                                         DropdownMenuItem(text = { Text("Remove from playlist") }, onClick = { menu = false; onRemove(i) })
@@ -1032,6 +1042,7 @@ fun SongList(
                     selected = emptySet()
                 }, contentPadding = pad) { Text("♥", maxLines = 1) }
                 AppButton({ actions.batchTags(chosen.filter { !it.isOnline }); selected = emptySet() }, contentPadding = pad) { Text("Tags", maxLines = 1) }
+                FilesMenuButton(chosen, actions, { selected = emptySet() }, pad)
                 Spacer(Modifier.weight(1f))
                 AppButton({ selected = if (selected.size < songs.size) songs.indices.toSet() else emptySet() }, contentPadding = pad) { Text("All", maxLines = 1) }
                 AppButton({ selected = emptySet() }, tonal = true, contentPadding = pad) { Text("✕", maxLines = 1) }
@@ -1110,6 +1121,7 @@ fun SelectionBar(
         AppButton({ songs.forEach(actions.enqueue); onClear() }, enabled = songs.isNotEmpty(), contentPadding = pad) { Text("Queue", maxLines = 1) }
         AppButton({ actions.batchTags(songs); onClear() }, enabled = songs.isNotEmpty(), contentPadding = pad) { Text("Tags", maxLines = 1) }
         AppButton({ actions.matchOnline(songs); onClear() }, enabled = songs.isNotEmpty(), contentPadding = pad) { Text("Match", maxLines = 1) }
+        FilesMenuButton(songs, actions, onClear, pad)
         Spacer(Modifier.weight(1f))
         AppButton(onAll, contentPadding = pad) { Text("All", maxLines = 1) }
         AppButton(onClear, tonal = true, contentPadding = pad) { Text("✕", maxLines = 1) }
@@ -1126,4 +1138,19 @@ fun Modifier.rowDensity(): Modifier = when (LocalContext.current.app.settings.ro
     }
     2 -> this.padding(vertical = 6.dp)
     else -> this
+}
+
+
+/** "Files" button for selection bars: move or delete the chosen songs. */
+@Composable
+fun FilesMenuButton(songs: List<Song>, actions: SongActions, onClear: () -> Unit, pad: PaddingValues) {
+    var open by remember { mutableStateOf(false) }
+    val local = songs.filter { !it.isOnline }
+    Box {
+        AppButton({ open = true }, enabled = local.isNotEmpty(), contentPadding = pad) { Text("Files", maxLines = 1) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text("Move to…") }, onClick = { open = false; actions.fileOp(FileOp.MoveSongs(local)); onClear() })
+            DropdownMenuItem(text = { Text("Delete…") }, onClick = { open = false; actions.fileOp(FileOp.DeleteSongs(local)); onClear() })
+        }
+    }
 }

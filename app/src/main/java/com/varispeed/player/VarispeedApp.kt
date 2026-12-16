@@ -154,6 +154,9 @@ class VarispeedApp : Application() {
 
     /** Set by a widget button: "now", "shuffle", "daily" or "favorites". The main screen acts on it and clears it. */
     /** Folder to reveal in the Files tab (set by the song Info dialog). */
+    /** Bumped after file operations so folder views re-read the disk. */
+    var fileTick by androidx.compose.runtime.mutableIntStateOf(0)
+
     var pendingLocate by androidx.compose.runtime.mutableStateOf<String?>(null)
 
     var pendingLaunch by androidx.compose.runtime.mutableStateOf<String?>(null)

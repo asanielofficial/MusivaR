@@ -104,6 +104,9 @@ abstract class PlaylistDao {
     @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM playlist_items WHERE playlistId = :id")
     abstract suspend fun nextPosition(id: Long): Int
 
+    @Query("UPDATE playlist_items SET path = :new WHERE path = :old")
+    abstract suspend fun repath(old: String, new: String)
+
     @Query("DELETE FROM playlist_items WHERE id = :itemId")
     abstract suspend fun deleteItem(itemId: Long)
 
