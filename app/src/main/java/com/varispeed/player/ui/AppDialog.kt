@@ -33,7 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.window.DialogProperties
 
@@ -141,7 +141,7 @@ fun IconButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Bool
         return
     }
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val pressed by androidx.compose.foundation.interaction.collectIsPressedAsState(interaction)
+    val pressed by interaction.collectIsPressedAsState()
     val shape = if (l.bevel) RectangleShape else RoundedCornerShape(l.radius)
     Box(
         modifier.defaultMinSize(40.dp, 40.dp).padding(2.dp)
@@ -170,7 +170,7 @@ fun DropdownMenuItem(
         return
     }
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val pressed by androidx.compose.foundation.interaction.collectIsPressedAsState(interaction)
+    val pressed by interaction.collectIsPressedAsState()
     val fg = if (pressed) l.p.selectionText else l.p.text
     Row(
         modifier.fillMaxWidth().widthIn(min = 112.dp).defaultMinSize(minHeight = 48.dp)
