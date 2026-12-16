@@ -41,6 +41,11 @@
         </activity>
 
         <service
+            android:name=".data.ConvertService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
             android:name=".ytdl.DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />

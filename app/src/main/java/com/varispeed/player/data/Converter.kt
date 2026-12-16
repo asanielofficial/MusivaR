@@ -44,6 +44,9 @@ class Converter(private val app: VarispeedApp) {
     var done by mutableIntStateOf(0); private set
     var current by mutableStateOf(""); private set
     val failures = mutableStateListOf<String>()
+    /** The progress dialog is hidden ("Run in background"); the conversion carries on. */
+    var hidden by mutableStateOf(false)
+
     /** Set when a batch ends; the UI shows it once and calls [dismissSummary]. */
     var summary by mutableStateOf<String?>(null); private set
 
@@ -60,7 +63,8 @@ class Converter(private val app: VarispeedApp) {
         if (active) return
         val list = songs.filter { !it.isOnline }.distinctBy { it.path }
         if (list.isEmpty()) return
-        active = true; cancelled = false; total = list.size; done = 0; current = ""; failures.clear(); summary = null
+        active = true; cancelled = false; total = list.size; done = 0; current = ""; failures.clear(); summary = null; hidden = false
+        runCatching { androidx.core.content.ContextCompat.startForegroundService(app, android.content.Intent(app, ConvertService::class.java)) }
         job = scope.launch {
             var ok = 0
             var skipped = 0
