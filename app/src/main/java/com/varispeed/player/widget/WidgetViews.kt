@@ -119,6 +119,91 @@ internal object WidgetViews {
         }
     }
 
+
+    // ---- Resizing: icons, boxes and text follow the widget's size (down to 55% and up to 135%).
+
+    private fun scaleOf(w: Int, h: Int, refW: Int, refH: Int) = minOf(w / refW.toFloat(), h / refH.toFloat()).coerceIn(0.55f, 1.35f)
+
+    /** An icon button of [box] dp with [pad] dp of padding. Android 12+ resizes the button; older versions shrink the icon inside it. */
+    private fun btn(v: RemoteViews, ctx: Context, id: Int, box: Int, pad: Int, s: Float) {
+        val d = ctx.resources.displayMetrics.density
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            v.setViewLayoutWidth(id, box * s, android.util.TypedValue.COMPLEX_UNIT_DIP)
+            v.setViewLayoutHeight(id, box * s, android.util.TypedValue.COMPLEX_UNIT_DIP)
+            val p = (pad * s * d).toInt()
+            v.setViewPadding(id, p, p, p, p)
+        } else {
+            val icon = (box - 2 * pad) * minOf(s, 1f)
+            val p = ((box - icon) / 2f * d).toInt()
+            v.setViewPadding(id, p, p, p, p)
+        }
+    }
+
+    /** Sets a view's size in dp (Android 12+; older versions keep the layout's size). */
+    private fun dim(v: RemoteViews, id: Int, w: Float?, h: Float?, s: Float) {
+        if (android.os.Build.VERSION.SDK_INT < 31) return
+        if (w != null) v.setViewLayoutWidth(id, w * s, android.util.TypedValue.COMPLEX_UNIT_DIP)
+        if (h != null) v.setViewLayoutHeight(id, h * s, android.util.TypedValue.COMPLEX_UNIT_DIP)
+    }
+
+    private fun sz(v: RemoteViews, id: Int, sp: Float, s: Float) = v.setTextViewTextSize(id, android.util.TypedValue.COMPLEX_UNIT_SP, sp * s)
+
+    private fun scaleBar(v: RemoteViews, ctx: Context, w: Int, h: Int) {
+        val s = scaleOf(w, h, 250, 60)
+        btn(v, ctx, R.id.w_prev, 38, 8, s); btn(v, ctx, R.id.w_play, 46, 6, s); btn(v, ctx, R.id.w_next, 38, 8, s)
+        dim(v, R.id.w_art, 48f, 48f, s)
+        sz(v, R.id.w_title, 14f, s); sz(v, R.id.w_artist, 12f, s)
+    }
+
+    private fun scaleBig(v: RemoteViews, ctx: Context, w: Int, h: Int) {
+        val s = scaleOf(w, h, 260, 120)
+        btn(v, ctx, R.id.w_shuffle, 42, 8, s); btn(v, ctx, R.id.w_prev, 46, 8, s); btn(v, ctx, R.id.w_play, 56, 8, s)
+        btn(v, ctx, R.id.w_next, 46, 8, s); btn(v, ctx, R.id.w_repeat, 42, 8, s); btn(v, ctx, R.id.w_sleep, 42, 8, s)
+        btn(v, ctx, R.id.w_fav, 40, 9, s)
+        dim(v, R.id.w_art, 84f, 84f, s)
+        sz(v, R.id.w_title, 16f, s); sz(v, R.id.w_artist, 13f, s); sz(v, R.id.w_album, 12f, s); sz(v, R.id.w_speed, 11f, s)
+        sz(v, R.id.w_elapsed, 11f, s); sz(v, R.id.w_remaining, 11f, s)
+    }
+
+    private fun scaleArt(v: RemoteViews, ctx: Context, w: Int, h: Int) {
+        val s = scaleOf(w, h, 150, 150)
+        btn(v, ctx, R.id.w_prev, 34, 6, s); btn(v, ctx, R.id.w_play, 42, 6, s); btn(v, ctx, R.id.w_next, 34, 6, s)
+        sz(v, R.id.w_title, 13f, s); sz(v, R.id.w_artist, 11f, s)
+    }
+
+    private fun scaleQueue(v: RemoteViews, ctx: Context, w: Int, h: Int) {
+        val s = scaleOf(w, h, 250, 180)
+        btn(v, ctx, R.id.w_prev, 34, 6, s); btn(v, ctx, R.id.w_play, 38, 6, s); btn(v, ctx, R.id.w_next, 34, 6, s)
+        sz(v, R.id.w_header, 14f, s); sz(v, R.id.w_sub, 11f, s)
+    }
+
+    private fun scaleSpeed(v: RemoteViews, w: Int, h: Int) {
+        val s = scaleOf(w, h, 250, 110)
+        sz(v, R.id.w_caption, 12f, s); sz(v, R.id.w_song, 12f, s); sz(v, R.id.w_readout, 26f, s); sz(v, R.id.w_readout2, 12f, s)
+        for (c in intArrayOf(R.id.b_m1, R.id.b_m01, R.id.b_reset, R.id.b_p01, R.id.b_p1)) dim(v, c, null, 44f, minOf(s, 1f))
+        for (c in intArrayOf(R.id.b_m05, R.id.b_m001, R.id.b_snap, R.id.b_p001, R.id.b_p05)) dim(v, c, null, 36f, minOf(s, 1f))
+        for (t in intArrayOf(R.id.b_m1_label, R.id.b_m01_label, R.id.b_reset_label, R.id.b_p01_label, R.id.b_p1_label)) sz(v, t, 14f, minOf(s, 1.1f))
+        for (t in intArrayOf(R.id.b_m05_label, R.id.b_m001_label, R.id.b_snap_label, R.id.b_p001_label, R.id.b_p05_label)) sz(v, t, 13f, minOf(s, 1.1f))
+    }
+
+    private fun scaleQuick(v: RemoteViews, ctx: Context, w: Int, h: Int) {
+        val s = scaleOf(w, h, 250, 60)
+        for (i in intArrayOf(R.id.q_shuffle_icon, R.id.q_daily_icon, R.id.q_fav_icon, R.id.q_resume_icon)) btn(v, ctx, i, 30, 3, s)
+        for (t in intArrayOf(R.id.q_shuffle_label, R.id.q_daily_label, R.id.q_fav_label, R.id.q_resume_label)) sz(v, t, 11f, s)
+    }
+
+    private fun scaleStats(v: RemoteViews, w: Int, h: Int) {
+        val s = scaleOf(w, h, 180, 110)
+        sz(v, R.id.s_caption, 12f, s); sz(v, R.id.s_today, 28f, s); sz(v, R.id.s_week, 28f, s)
+        sz(v, R.id.s_today_l, 11f, s); sz(v, R.id.s_week_l, 11f, s); sz(v, R.id.s_artist, 13f, s); sz(v, R.id.s_song, 13f, s)
+    }
+
+    private fun scaleMini(v: RemoteViews, ctx: Context, w: Int, h: Int) {
+        val d = ctx.resources.displayMetrics.density
+        val p = (minOf(w, h) * 0.28f * d).toInt()
+        v.setViewPadding(R.id.w_play, p, p, p, p)
+    }
+
     /** Right-hand time: what is left, or the whole length, as in Now Playing. */
     fun rightTime(ctx: Context, s: Snap): String =
         if (s.durMs <= 0) "" else if (ctx.app.settings.timeRemaining) "-" + formatTime((s.durMs - s.posMs).coerceAtLeast(0)) else formatTime(s.durMs)
@@ -199,6 +284,7 @@ internal object WidgetViews {
     private fun bar(ctx: Context, l: Look, s: Snap, art: Bitmap?, w: Int, h: Int): RemoteViews {
         val v = rv(ctx, R.layout.widget_player)
         card(v, ctx, l, w, h)
+        scaleBar(v, ctx, w, h)
         seek(v, ctx, s.durMs > 0, 700)
         art(v, R.id.w_art, art, l)
         text(v, R.id.w_title, s.title, l.text)
@@ -217,6 +303,7 @@ internal object WidgetViews {
     private fun big(ctx: Context, l: Look, s: Snap, art: Bitmap?, w: Int, h: Int): RemoteViews {
         val v = rv(ctx, R.layout.widget_big)
         card(v, ctx, l, w, h)
+        scaleBig(v, ctx, w, h)
         seek(v, ctx, s.durMs > 0, 800)
         art(v, R.id.w_art, art, l)
         text(v, R.id.w_title, s.title, l.text)
@@ -260,6 +347,7 @@ internal object WidgetViews {
     private fun artWidget(ctx: Context, l: Look, s: Snap, art: Bitmap?, w: Int, h: Int): RemoteViews {
         val v = rv(ctx, R.layout.widget_art)
         card(v, ctx, l, w, h)
+        scaleArt(v, ctx, w, h)
         val white = 0xFFFFFFFF.toInt()
         art(v, R.id.w_art, art, l)
         // Over a cover the text sits on a dark fade and is white; without one it uses the theme text colour.
@@ -281,6 +369,7 @@ internal object WidgetViews {
     private fun queue(ctx: Context, l: Look, s: Snap, id: Int, w: Int, h: Int): RemoteViews {
         val v = rv(ctx, R.layout.widget_queue)
         card(v, ctx, l, w, h)
+        scaleQueue(v, ctx, w, h)
         text(v, R.id.w_header, if (s.queueSize > 0) ctx.app.queues.activeName else "Up next", l.text)
         text(
             v, R.id.w_sub,
@@ -306,6 +395,7 @@ internal object WidgetViews {
     private fun speed(ctx: Context, l: Look, s: Snap, w: Int, h: Int): RemoteViews {
         val v = rv(ctx, R.layout.widget_speed)
         card(v, ctx, l, w, h)
+        scaleSpeed(v, w, h)
         val st = rateToSemitones(s.speed.toDouble())
         text(v, R.id.w_caption, "Varispeed", l.dim)
         text(v, R.id.w_song, if (s.has) s.title else "", l.dim)
@@ -341,6 +431,7 @@ internal object WidgetViews {
     private fun quick(ctx: Context, l: Look, s: Snap, w: Int, h: Int): RemoteViews {
         val v = rv(ctx, R.layout.widget_quick)
         card(v, ctx, l, w, h)
+        scaleQuick(v, ctx, w, h)
         fun btn(box: Int, iconId: Int, labelId: Int, res: Int, pi: PendingIntent) {
             icon(v, iconId, res, l.accent)
             v.setTextColor(labelId, l.text)
@@ -361,6 +452,7 @@ internal object WidgetViews {
     private fun mini(ctx: Context, l: Look, s: Snap, art: Bitmap?, w: Int, h: Int): RemoteViews {
         val v = rv(ctx, R.layout.widget_mini)
         card(v, ctx, l, w, h)
+        scaleMini(v, ctx, w, h)
         art(v, R.id.w_art, art, l)
         vis(v, R.id.w_scrim, art != null)
         icon(v, R.id.w_play, if (s.playing) R.drawable.ic_w_pause else R.drawable.ic_w_play, if (art != null) 0xFFFFFFFF.toInt() else l.text)
@@ -372,6 +464,7 @@ internal object WidgetViews {
     private fun stats(ctx: Context, l: Look, w: Int, h: Int): RemoteViews {
         val v = rv(ctx, R.layout.widget_stats)
         card(v, ctx, l, w, h)
+        scaleStats(v, w, h)
         val d = WidgetStats.get(ctx)
         text(v, R.id.s_caption, "Listening", l.dim)
         text(v, R.id.s_today, d.today.toString(), l.accent)
