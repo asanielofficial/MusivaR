@@ -60,10 +60,8 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -621,10 +619,10 @@ private fun GroupList(
                         }
                     },
                     leadingContent = if (showArt) ({ g.art?.let { ArtImage("alb${it.albumId}", it.uri, it.folder, settingsArt.dp) } }) else null,
-                    colors = rowColors(),
+                    colors = rowColors(g.key in picked),
                     modifier = Modifier
                         .rowDensity()
-                        .background(if (g.key in picked) LocalLuna.current.p.selection.copy(alpha = 0.35f) else Color.Transparent)
+                        .pickedLook(g.key in picked)
                         .combinedClickable(
                             onClick = { if (picked.isNotEmpty()) picked = if (g.key in picked) picked - g.key else picked + g.key else onClick(g) },
                             onLongClick = { picked = if (g.key in picked) picked - g.key else picked + g.key },
@@ -1013,10 +1011,10 @@ fun SongList(
                             }
                         }
                     },
-                    colors = rowColors(),
+                    colors = rowColors(i in selected),
                     modifier = Modifier
                         .rowDensity()
-                        .background(if (i in selected) luna.p.selection.copy(alpha = 0.35f) else Color.Transparent)
+                        .pickedLook(i in selected)
                         .combinedClickable(
                             onClick = { if (selecting) selected = if (i in selected) selected - i else selected + i else onPlay(i) },
                             onLongClick = { selected = if (i in selected) selected - i else selected + i },

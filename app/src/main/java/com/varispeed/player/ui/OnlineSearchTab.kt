@@ -30,7 +30,6 @@ import com.varispeed.player.data.statsKeyOf
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -110,10 +109,10 @@ private fun RowButtons(
             IconButton(onClick = { open = true }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.MoreVert, "More") }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 if (onNext != null && onQueue != null) {
-                    androidx.compose.material3.DropdownMenuItem(text = { Text("Play next") }, onClick = { open = false; onNext() })
-                    androidx.compose.material3.DropdownMenuItem(text = { Text("Add to queue") }, onClick = { open = false; onQueue() })
+                    DropdownMenuItem(text = { Text("Play next") }, onClick = { open = false; onNext() })
+                    DropdownMenuItem(text = { Text("Add to queue") }, onClick = { open = false; onQueue() })
                 }
-                if (info != null) androidx.compose.material3.DropdownMenuItem(text = { Text("Info") }, onClick = { open = false; onlineInfo = info() })
+                if (info != null) DropdownMenuItem(text = { Text("Info") }, onClick = { open = false; onlineInfo = info() })
             }
         }
     }
@@ -137,20 +136,25 @@ private class Picks {
 @Composable
 private fun EntryRow(title: String, sub: String, onClick: (() -> Unit)?, key: String? = null, picks: Picks? = null, buttons: @Composable () -> Unit) {
     val rowMod = if (key != null && picks != null) Modifier
-        .background(if (key in picks.set) LocalLuna.current.p.selection.copy(alpha = 0.35f) else androidx.compose.ui.graphics.Color.Transparent)
+        .pickedLook(key in picks.set)
         .combinedClickable(onClick = { if (picks.any) picks.toggle(key) else onClick?.invoke() }, onLongClick = { picks.toggle(key) })
     else if (onClick != null) Modifier.clickableRow(onClick) else Modifier
-    Row(
-        Modifier.fillMaxWidth()
-            .then(rowMod)
-            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val picked = key != null && picks != null && key in picks.set
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.material3.LocalContentColor provides if (picked) LocalLuna.current.p.selectionText else androidx.compose.material3.LocalContentColor.current,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-            if (sub.isNotBlank()) Text(sub, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+        Row(
+            Modifier.fillMaxWidth()
+                .then(rowMod)
+                .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+                if (sub.isNotBlank()) Text(sub, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+            }
+            buttons()
         }
-        buttons()
     }
 }
 
@@ -417,7 +421,7 @@ fun SiteDropdown(site: SearchSource, onPick: (SearchSource) -> Unit, modifier: M
         AppButton(onClick = { open = true }) { Text(site.label + " ▾") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             SearchSource.entries.forEach { s ->
-                androidx.compose.material3.DropdownMenuItem(text = { Text(s.label + if (s == site) "  ✓" else "") }, onClick = { open = false; onPick(s) })
+                DropdownMenuItem(text = { Text(s.label + if (s == site) "  ✓" else "") }, onClick = { open = false; onPick(s) })
             }
         }
     }

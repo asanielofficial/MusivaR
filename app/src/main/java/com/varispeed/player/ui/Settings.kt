@@ -21,7 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -47,7 +46,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings as AndroidSettings
-import androidx.compose.material3.HorizontalDivider
 
 private val TABS = listOf("Appearance", "Playback", "Effects", "Library", "Downloads", "Backup", "About")
 

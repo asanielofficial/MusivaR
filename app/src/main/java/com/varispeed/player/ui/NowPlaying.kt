@@ -42,7 +42,6 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.platform.LocalContext
 import com.varispeed.player.app
 import androidx.compose.material.icons.filled.ExpandLess
@@ -55,9 +54,7 @@ import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -731,7 +728,7 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
                             }
                         }
                     },
-                    colors = rowColors(),
+                    colors = rowColors(idx in sel),
                     modifier = Modifier
                         .onSizeChanged { rowH = it.height.coerceAtLeast(1).toFloat() }
                         .pointerInput(idx, sel.isEmpty()) {
@@ -750,7 +747,7 @@ fun QueueView(ui: PlayerUi, onSaveQueue: (String) -> Unit, onBack: () -> Unit, m
                         }
                         .zIndex(if (dragging) 1f else 0f)
                         // While searching, a tap shows the song in the full queue (without playing it); otherwise it plays.
-                        .background(if (idx in sel) LocalLuna.current.p.selection.copy(alpha = 0.35f) else androidx.compose.ui.graphics.Color.Transparent)
+                        .pickedLook(idx in sel)
                         .combinedClickable(
                             onClick = {
                                 if (sel.isNotEmpty()) sel = if (idx in sel) sel - idx else sel + idx

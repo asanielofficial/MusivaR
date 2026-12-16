@@ -264,10 +264,7 @@ private fun JobRow(job: DlJob, onCancel: () -> Unit, onRetry: () -> Unit, onPaus
         }
         Text(state, style = MaterialTheme.typography.bodySmall)
         if (job.status == DlStatus.Running) {
-            Box(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(8.dp).background(luna.p.window)) {
-                Box(Modifier.fillMaxWidth(job.progress.coerceIn(0.02f, 1f)).height(8.dp).background(luna.p.selection))
-                Box(Modifier.fillMaxSize().bevelBorder(raised = false))
-            }
+            AppProgress(job.progress, Modifier.fillMaxWidth().padding(vertical = 6.dp))
         }
         if ((job.status == DlStatus.Done || job.status == DlStatus.Failed) && job.detail.isNotEmpty()) {
             Text(job.detail, style = MaterialTheme.typography.bodySmall, maxLines = 10, overflow = TextOverflow.Ellipsis)

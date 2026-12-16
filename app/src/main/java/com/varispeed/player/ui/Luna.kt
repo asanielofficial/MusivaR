@@ -341,7 +341,18 @@ fun AppBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.(
 }
 
 @Composable
-fun rowColors() = androidx.compose.material3.ListItemDefaults.colors(containerColor = Color.Transparent)
+fun rowColors(selected: Boolean = false): androidx.compose.material3.ListItemColors {
+    if (!selected) return androidx.compose.material3.ListItemDefaults.colors(containerColor = Color.Transparent)
+    // A picked row is drawn as a selection, so its text uses selectionText.
+    val t = LocalLuna.current.p.selectionText
+    return androidx.compose.material3.ListItemDefaults.colors(
+        containerColor = Color.Transparent, headlineColor = t, supportingColor = t, overlineColor = t, leadingIconColor = t, trailingIconColor = t,
+    )
+}
+
+/** A row the person has ticked: the theme's selection look (gradient, gloss, rim, outline) instead of a flat tint. */
+@Composable
+fun Modifier.pickedLook(on: Boolean): Modifier = if (on) this.selectionFill(LocalLuna.current) else this
 
 /** Text on a title bar: bold, `titleText`. */
 @Composable

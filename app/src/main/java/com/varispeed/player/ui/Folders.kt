@@ -18,8 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.filled.MoreVert
 import com.varispeed.player.app
 import androidx.compose.material3.ListItem
@@ -156,9 +154,9 @@ fun FoldersTab(
                                     }
                                 }
                             },
-                            colors = rowColors(),
+                            colors = rowColors(f.path in pickedFolders),
                             modifier = Modifier
-                                .background(if (f.path in pickedFolders) LocalLuna.current.p.selection.copy(alpha = 0.35f) else androidx.compose.ui.graphics.Color.Transparent)
+                                .pickedLook(f.path in pickedFolders)
                                 .combinedClickable(
                                     onClick = {
                                         if (pickedFolders.isNotEmpty()) pickedFolders = if (f.path in pickedFolders) pickedFolders - f.path else pickedFolders + f.path
