@@ -30,6 +30,13 @@ import com.varispeed.player.data.Song
 import com.varispeed.player.data.matchesAll
 import com.varispeed.player.data.queryTokens
 import java.io.File
+import com.varispeed.player.app
+import com.varispeed.player.data.ConvFormat
+import com.varispeed.player.data.ConvOptions
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.platform.LocalContext
 
 /** Something the person asked to do to files; [FileOpHost] shows the matching dialog. */
 sealed interface FileOp {
@@ -41,6 +48,7 @@ sealed interface FileOp {
     data class MoveFolder(val path: String) : FileOp
     data class DeleteFolder(val path: String) : FileOp
     data class TransferStats(val song: Song) : FileOp
+    data class Convert(val songs: List<Song>, val what: String) : FileOp
 }
 
 @Composable
@@ -159,6 +167,7 @@ fun FileOpHost(op: FileOp?, songs: List<Song>, vm: LibraryViewModel, toast: (Str
                 dismissButton = { AppButton(onClick = onDone) { Text("Cancel") } },
             )
         }
+        is FileOp.Convert -> ConvertDialog(op, vm, onDone)
         is FileOp.TransferStats -> {
             var target by remember(op) { mutableStateOf<Song?>(null) }
             val t = target
@@ -179,5 +188,95 @@ fun FileOpHost(op: FileOp?, songs: List<Song>, vm: LibraryViewModel, toast: (Str
                 dismissButton = { AppButton(onClick = onDone) { Text("Cancel") } },
             )
         }
+    }
+}
+
+
+private val OPUS_PRESETS = listOf("Small" to 64, "Good" to 96, "High" to 128, "Best" to 192)
+private val FLAC_PRESETS = listOf("Fastest" to 0, "Balanced" to 5, "Smallest" to 8)
+
+@Composable
+private fun ConvertDialog(op: FileOp.Convert, vm: LibraryViewModel, onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    val app = ctx.app
+    val st = app.settings
+    var format by remember { mutableStateOf(ConvFormat.entries.getOrElse(st.convFormat) { ConvFormat.Opus }) }
+    var preset by remember { mutableStateOf(st.convPreset) }
+    var advanced by remember { mutableStateOf(false) }
+    var kbps by remember { mutableStateOf("") }
+    var rate by remember { mutableStateOf(0) }
+    var channels by remember { mutableStateOf(0) }
+    var bit16 by remember { mutableStateOf(false) }
+    var replace by remember { mutableStateOf(st.convReplace) }
+    val presets = if (format == ConvFormat.Opus) OPUS_PRESETS else FLAC_PRESETS
+    val idx = preset.coerceIn(0, presets.lastIndex)
+    val local = op.songs.filter { !it.isOnline }
+    val already = local.count { File(it.path).extension.equals(format.ext, true) }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text("Convert ${op.what}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${local.size} file${if (local.size == 1) "" else "s"}" + if (already > 0) " ($already already in ${format.ext.uppercase()} will be skipped)" else "")
+                Text("Format", style = MaterialTheme.typography.labelMedium)
+                ChipRow(ConvFormat.entries, format, { it.label }) { format = it }
+                Text(if (format == ConvFormat.Opus) "Quality (bitrate)" else "Compression (size vs. speed; the sound is identical)", style = MaterialTheme.typography.labelMedium)
+                ChipRow(presets.indices.toList(), idx, { if (format == ConvFormat.Opus) "${presets[it].first} ${presets[it].second}k" else presets[it].first }) { preset = it; kbps = "" }
+                if (format == ConvFormat.Flac) Text("FLAC keeps the audio exactly as decoded. Converting from MP3, AAC or Opus makes files bigger without improving quality.", style = MaterialTheme.typography.bodySmall)
+                AppButton(onClick = { advanced = !advanced }) { Text(if (advanced) "Hide advanced" else "Advanced…") }
+                if (advanced) {
+                    if (format == ConvFormat.Opus) AppTextField(kbps, { kbps = it.filter(Char::isDigit).take(3) }, "Bitrate in kbps (overrides the preset, 8–510)")
+                    Text("Sample rate", style = MaterialTheme.typography.labelMedium)
+                    val rates = if (format == ConvFormat.Opus) listOf(0, 16000, 24000, 48000) else listOf(0, 44100, 48000, 96000)
+                    ChipRow(rates, rate, { if (it == 0) (if (format == ConvFormat.Opus) "Auto (48 kHz)" else "Keep") else "${it / 1000.0} kHz".replace(".0 ", " ") }) { rate = it }
+                    Text("Channels", style = MaterialTheme.typography.labelMedium)
+                    ChipRow(listOf(0, 1, 2), channels, { when (it) { 0 -> "Keep"; 1 -> "Mono"; else -> "Stereo" } }) { channels = it }
+                    if (format == ConvFormat.Flac) ToggleRow("16-bit", bit16, { bit16 = it }, "Reduce 24-bit files to 16-bit for smaller files")
+                }
+                ToggleRow("Delete originals afterwards", replace, { replace = it }, "Each original is removed only after its conversion succeeded. Playlists switch to the new file.")
+                Text("Tags and cover art are kept (Opus files don't carry the cover). Keep the app open while converting.", style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            AppButton(onClick = {
+                st.convFormat = format.ordinal; st.convPreset = idx; st.convReplace = replace
+                val o = ConvOptions(
+                    format, kbps = kbps.toIntOrNull() ?: (if (format == ConvFormat.Opus) presets[idx].second else 96),
+                    flacLevel = if (format == ConvFormat.Flac) presets[idx].second else 5,
+                    sampleRate = rate, channels = channels, bit16 = bit16, replace = replace,
+                )
+                onDone()
+                app.converter.start(local, o) { vm.refresh() }
+            }, enabled = local.isNotEmpty() && local.size > already) { Text("Convert") }
+        },
+        dismissButton = { AppButton(onClick = onDone) { Text("Cancel") } },
+    )
+}
+
+/** Progress while converting, and the result afterwards. */
+@Composable
+fun ConvertProgressHost() {
+    val c = LocalContext.current.app.converter
+    if (c.active) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Converting ${(c.done + 1).coerceAtMost(c.total)} of ${c.total}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(c.current, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    LinearProgressIndicator(progress = { if (c.total == 0) 0f else c.done / c.total.toFloat() }, modifier = Modifier.fillMaxWidth())
+                    if (c.failures.isNotEmpty()) Text("${c.failures.size} failed so far", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = { AppButton(onClick = { c.cancel() }) { Text("Stop") } },
+        )
+    }
+    c.summary?.let { msg ->
+        AlertDialog(
+            onDismissRequest = { c.dismissSummary() },
+            title = { Text("Conversion") },
+            text = { Text(msg) },
+            confirmButton = { AppButton(onClick = { c.dismissSummary() }) { Text("OK") } },
+        )
     }
 }

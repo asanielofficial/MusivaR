@@ -243,6 +243,13 @@ private fun LibraryTab(songCount: Int, onRescan: () -> Unit) {
             "Hides everything that needs the internet: saved online songs (they stay saved and come back when you turn this off), the Search tab, the download button and the lyrics download buttons. Your own files are not affected.",
         )
     }
+    Section("File converter") {
+        Text("Convert songs to Opus or FLAC from a song's menu, the Files button when songs are selected, or a folder's menu.")
+        ToggleRow(
+            "Delete originals after converting", appSettings.convReplace, { appSettings.convReplace = it },
+            "The default for the checkbox in the converter dialog. Originals are only removed once their conversion worked.",
+        )
+    }
     Section("Artist tags") {
         AppTextField(appSettings.artistSeparators, { appSettings.artistSeparators = it }, "Characters that separate artists")
         Text(
@@ -390,7 +397,7 @@ fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun <T> ChipRow(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+internal fun <T> ChipRow(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { o -> AppChoice(label(o), o == selected, { onSelect(o) }) }
     }

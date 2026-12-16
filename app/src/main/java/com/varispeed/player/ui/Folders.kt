@@ -150,6 +150,7 @@ fun FoldersTab(
                                 androidx.compose.foundation.layout.Box {
                                     IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Folder actions") }
                                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                        if (f.songCount > 0) DropdownMenuItem(text = { Text("Convert…") }, onClick = { menu = false; onFileOp(FileOp.Convert(com.varispeed.player.data.FileOps.underFolder(songs, f.path), "folder ${f.label}")) })
                                         DropdownMenuItem(text = { Text("Rename…") }, onClick = { menu = false; onFileOp(FileOp.RenameFolder(f.path)) })
                                         DropdownMenuItem(text = { Text("Move to…") }, onClick = { menu = false; onFileOp(FileOp.MoveFolder(f.path)) })
                                         DropdownMenuItem(text = { Text("Delete…") }, onClick = { menu = false; onFileOp(FileOp.DeleteFolder(f.path)) })

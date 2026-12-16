@@ -60,6 +60,11 @@ class AppSettings(private val prefs: SharedPreferences) {
     /** What starting a playlist, album or song does while a queue is active: 0 opens a new queue (the old one stays), 1 replaces the queue, 2 asks. */
     var newQueueMode by PrefInt(prefs, "s_new_queue", 0)
 
+    /** File converter: delete the originals after converting (the dialog's checkbox starts from this). */
+    var convReplace by PrefBool(prefs, "conv_replace", true)
+    var convFormat by PrefInt(prefs, "conv_format", 0)
+    var convPreset by PrefInt(prefs, "conv_preset", 1)
+
     /** Now Playing: tapping the time counters switches the right one between total and time left. */
     var timeRemaining by PrefBool(prefs, "np_time_left", false)
 

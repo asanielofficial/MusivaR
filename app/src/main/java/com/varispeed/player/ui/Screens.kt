@@ -477,6 +477,7 @@ fun AppRoot(vm: LibraryViewModel, ui: PlayerUi, hasPermission: Boolean, onReques
         }
 
         FileOpHost(fileOpReq, songs, vm, toast) { fileOpReq = null }
+        ConvertProgressHost()
 
         batch?.let { list ->
             BatchTagDialog(
@@ -1003,6 +1004,7 @@ fun SongList(
                                     if (!s.isOnline) DropdownMenuItem(text = { Text("Rename file…") }, onClick = { menu = false; actions.fileOp(FileOp.RenameSong(s)) })
                                     if (!s.isOnline) DropdownMenuItem(text = { Text("Move to…") }, onClick = { menu = false; actions.fileOp(FileOp.MoveSongs(listOf(s))) })
                                     DropdownMenuItem(text = { Text("Transfer stats…") }, onClick = { menu = false; actions.fileOp(FileOp.TransferStats(s)) })
+                                    if (!s.isOnline) DropdownMenuItem(text = { Text("Convert…") }, onClick = { menu = false; actions.fileOp(FileOp.Convert(listOf(s), "song")) })
                                     if (!s.isOnline) DropdownMenuItem(text = { Text("Delete…") }, onClick = { menu = false; actions.fileOp(FileOp.DeleteSongs(listOf(s))) })
                                     DropdownMenuItem(text = { Text("Select") }, onClick = { menu = false; selected = selected + i })
                                     if (onRemove != null) {
@@ -1149,6 +1151,7 @@ fun FilesMenuButton(songs: List<Song>, actions: SongActions, onClear: () -> Unit
     Box {
         AppButton({ open = true }, enabled = local.isNotEmpty(), contentPadding = pad) { Text("Files", maxLines = 1) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text("Convert…") }, onClick = { open = false; actions.fileOp(FileOp.Convert(local, "${local.size} songs")); onClear() })
             DropdownMenuItem(text = { Text("Move to…") }, onClick = { open = false; actions.fileOp(FileOp.MoveSongs(local)); onClear() })
             DropdownMenuItem(text = { Text("Delete…") }, onClick = { open = false; actions.fileOp(FileOp.DeleteSongs(local)); onClear() })
         }
