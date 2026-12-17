@@ -248,6 +248,7 @@ private fun LibraryTab(songCount: Int, onRescan: () -> Unit) {
             "The default for the checkbox in the converter dialog. Originals are only removed once their conversion worked.",
         )
     }
+    UpdatesSection()
     Section("Widgets") {
         val ctxW = androidx.compose.ui.platform.LocalContext.current
         var opacity by remember { mutableStateOf(appSettings.widgetOpacity) }

@@ -66,6 +66,12 @@ class AppSettings(private val prefs: SharedPreferences) {
 
     /** File converter: delete the originals after converting (the dialog's checkbox starts from this). */
     var convReplace by PrefBool(prefs, "conv_replace", true)
+
+    /** In-app updater: quiet check on start, GitHub repo, optional read-only token (needed while the repo is private), and a skipped build number. */
+    var updAuto by PrefBool(prefs, "upd_auto", true)
+    var updRepo by PrefString(prefs, "upd_repo", "asanielofficial/MusivaR")
+    var updToken by PrefString(prefs, "upd_token", "")
+    var updSkip by PrefInt(prefs, "upd_skip", 0)
     var convFormat by PrefInt(prefs, "conv_format", 0)
     var convPreset by PrefInt(prefs, "conv_preset", 1)
 

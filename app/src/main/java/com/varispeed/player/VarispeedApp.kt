@@ -46,6 +46,7 @@ class VarispeedApp : Application() {
     val playLog: PlayLog by lazy { PlayLog(this) }
     /** Songs moved past before they counted as played (a skip). */
     val skipLog: PlayLog by lazy { PlayLog(this, "skips.log") }
+    val updater: com.varispeed.player.data.Updater by lazy { com.varispeed.player.data.Updater(this) }
     val converter: com.varispeed.player.data.Converter by lazy { com.varispeed.player.data.Converter(this) }
     val ruleLists: com.varispeed.player.data.RuleLists by lazy { com.varispeed.player.data.RuleLists(java.io.File(filesDir, "rule_lists.json")) }
     val favorites: Favorites by lazy { Favorites(prefs).also { f -> f.onChange = { runCatching { widgetUpdater.refresh() } } } }

@@ -386,3 +386,9 @@ Follows the two new upstream commits (selection and background looks, effects no
 - **New widgets**: Mini (round cover with play/pause, 1x1) and Stats (plays today and in the last 7 days, top artist and song of the week).
 - **Resizing**: widget icons, buttons, covers and text now scale with the widget's size (about 55% to 135%); on Android 12+ the buttons themselves resize, on older versions the icons shrink inside their buttons.
 - **Quick Settings tile**: add "MusivaR" from the tile editor. Pressing it opens MusivaR (Now Playing when a song is loaded); it shows as on while music plays, with the song title as its subtitle.
+
+## Update 54 — in-app updater
+- Settings → Updates: current version, **Check for updates**, download with progress, **Install**, and "What changed" (the commit message of the build, taken from the release notes).
+- A quiet check when the app opens (at most every 6 hours, off in offline mode, can be switched off). It only shows a dialog when a newer build exists; **Skip this version** silences that build.
+- Downloads the APK from the rolling `latest` release, checks it is MusivaR and really newer, then installs through Android's package installer (same signing key, so data is kept). First time, Android asks to allow MusivaR to install apps.
+- The repository is private, so a read-only fine-grained GitHub token (Contents: Read-only) is pasted in Settings → Updates. The token is only sent to GitHub's API (not to the file host it redirects to). With a public repo no token is needed.

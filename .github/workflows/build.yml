@@ -42,5 +42,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # The in-app updater shows these notes as the changelog: the commit message of this build.
+          git log -1 --format=%B > release-notes.md
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest app/build/outputs/apk/debug/*.apk --prerelease --title "Latest debug build" --notes "Debug build of ${{ github.sha }}"
+          gh release create latest app/build/outputs/apk/debug/*.apk --prerelease --title "Latest debug build" --notes-file release-notes.md

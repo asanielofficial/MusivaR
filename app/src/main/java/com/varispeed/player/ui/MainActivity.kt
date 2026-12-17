@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         takeSharedLink(intent)
         takeLaunch(intent)
+        application.app.updater.autoCheck()
         application.app.downloads // restores the saved download queue (and resumes it if that is switched on)
         setContent {
             MusivaRTheme(application.app.themeStore) { Root(vm) }
@@ -101,4 +102,5 @@ private fun Root(vm: LibraryViewModel) {
     DisposableEffect(Unit) { onDispose { ui.release() } }
 
     AppRoot(vm, ui, granted) { launcher.launch(requested) }
+    UpdateHost()
 }
