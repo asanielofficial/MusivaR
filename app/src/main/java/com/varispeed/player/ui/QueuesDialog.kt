@@ -1,6 +1,8 @@
 package com.varispeed.player.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +15,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,7 +33,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.varispeed.player.app
 
-/** Lists every queue: tap to switch, ⋮ to rename or delete, "New queue" to start another. */
+/** Lists every queue: tap to switch, ⋮ to rename or delete, "New queue" to start another. Long-press or Select picks several. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun QueuesDialog(onDismiss: () -> Unit) {
     val ctx = LocalContext.current
@@ -36,6 +42,26 @@ fun QueuesDialog(onDismiss: () -> Unit) {
     var renaming by remember { mutableStateOf<Pair<Long, String>?>(null) }
     var creating by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
+    var picking by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf(setOf<Long>()) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    fun toggle(id: Long) { picked = if (id in picked) picked - id else picked + id }
+    fun stopPicking() { picking = false; picked = emptySet() }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(if (picked.size == 1) "Delete 1 queue?" else "Delete ${picked.size} queues?") },
+            text = { Text("The songs themselves are not deleted.") },
+            confirmButton = {
+                AppButton(onClick = {
+                    confirmDelete = false
+                    if (mgr.deleteMany(picked)) stopPicking() else note = "The library is still loading. Try again in a moment."
+                }) { Text("Delete") }
+            },
+            dismissButton = { AppButton(onClick = { confirmDelete = false }, tonal = true) { Text("Cancel") } },
+        )
+    }
 
     renaming?.let { (id, old) ->
         var text by remember { mutableStateOf(old) }
@@ -63,21 +89,41 @@ fun QueuesDialog(onDismiss: () -> Unit) {
         title = { Text("Queues") },
         text = {
             Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!picking) {
+                        AppButton(onClick = { picking = true }, tonal = true) { Text("Select") }
+                    } else {
+                        Text("${picked.size} selected", style = MaterialTheme.typography.labelLarge)
+                        AppButton(onClick = { picked = if (picked.size == mgr.infos.size) emptySet() else mgr.infos.map { it.id }.toSet() }, tonal = true) { Text("All") }
+                        AppButton(onClick = { confirmDelete = true }, enabled = picked.isNotEmpty()) { Text("Delete") }
+                        AppButton(onClick = {
+                            if (mgr.merge(picked)) onDismiss() else note = "Nothing to merge, or the library is still loading."
+                        }, enabled = picked.size > 1) { Text("Merge") }
+                        AppButton(onClick = { stopPicking() }, tonal = true) { Text("Done") }
+                    }
+                }
                 mgr.infos.forEach { q ->
                     var menu by remember(q.id) { mutableStateOf(false) }
                     Row(
-                        Modifier.fillMaxWidth().clickable {
-                            if (mgr.switchTo(q.id)) onDismiss() else note = "The library is still loading. Try again in a moment."
-                        }.padding(vertical = 4.dp),
+                        Modifier.fillMaxWidth().pickedLook(picking && q.id in picked).combinedClickable(
+                            onClick = {
+                                if (picking) toggle(q.id)
+                                else if (mgr.switchTo(q.id)) onDismiss() else note = "The library is still loading. Try again in a moment."
+                            },
+                            onLongClick = { picking = true; toggle(q.id) },
+                        ).padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (q.active) Icon(Icons.Filled.PlayArrow, "Active", tint = MaterialTheme.colorScheme.primary)
+                        if (picking) Checkbox(q.id in picked, { toggle(q.id) })
+                        if (q.active) Icon(Icons.Filled.PlayArrow, "Active", tint = LocalContentColor.current)
                         else Box(Modifier.padding(start = 24.dp))
-                        Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                            Text(q.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                            Text("${q.count} songs", style = MaterialTheme.typography.bodySmall)
+                        CompositionLocalProvider(LocalContentColor provides if (picking && q.id in picked) LocalLuna.current.p.selectionText else LocalContentColor.current) {
+                            Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                                Text(q.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                                Text("${q.count} songs", style = MaterialTheme.typography.bodySmall)
+                            }
                         }
-                        Box {
+                        if (!picking) Box {
                             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Queue options") }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 DropdownMenuItem(text = { Text("Rename…") }, onClick = { menu = false; renaming = q.id to q.name })

@@ -392,3 +392,11 @@ Follows the two new upstream commits (selection and background looks, effects no
 - A quiet check when the app opens (at most every 6 hours, off in offline mode, can be switched off). It only shows a dialog when a newer build exists; **Skip this version** silences that build.
 - Downloads the APK from the rolling `latest` release, checks it is MusivaR and really newer, then installs through Android's package installer (same signing key, so data is kept). First time, Android asks to allow MusivaR to install apps.
 - The repository is private, so a read-only fine-grained GitHub token (Contents: Read-only) is pasted in Settings → Updates. The token is only sent to GitHub's API (not to the file host it redirects to). With a public repo no token is needed.
+
+## Update 55 — visual theming, saturated looks, queue multi-select, play counts in Info
+- **Theme gallery:** Settings → Appearance shows every look as a live mini-preview; tap to apply. Families: Bevel, Gel, Glass, Flat and Mine.
+- **28 ready-made looks** (mid-90s colour schemes, glossy candy desktops, translucent glass), plus more saturated classic Bevel/Gel/Glass and accent colours (ten now).
+- **Deeper drawing:** banded Gel title bars, a colour wash at the top of Glass windows, light along the bottom of very glossy buttons.
+- **Easier editor:** "Customise this theme" copies any look; one-tap Finish presets, grouped colour tiles, and a colour picker with a colour square, hue strip and quick colours.
+- **Queues:** Select (or long-press) several queues to delete or merge them.
+- **Info** shows the play count and last play for queue items and online rows too.

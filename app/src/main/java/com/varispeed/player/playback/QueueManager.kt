@@ -173,6 +173,47 @@ class QueueManager(context: Context, private val player: Player) : Player.Listen
         return true
     }
 
+    /** Deletes several queues at once. If that would leave none, a fresh empty queue takes their place. */
+    fun deleteMany(ids: Set<Long>): Boolean {
+        val gone = queues.filter { it.id in ids }
+        if (gone.isEmpty()) return false
+        if (activeId in ids) {
+            val other = queues.firstOrNull { it.id !in ids }
+            if (other == null) {
+                queues.removeAll(gone.toSet())
+                val q = Q((gone.maxOf { it.id }) + 1L, "Queue 1", emptyList(), 0, 0L)
+                queues.add(q)
+                activeId = q.id
+                player.clearMediaItems()
+            } else {
+                if (songs.isEmpty() && other.paths.isNotEmpty()) return false
+                queues.removeAll(gone.toSet())
+                activeId = other.id
+                loadIntoPlayer(other)
+            }
+        } else {
+            queues.removeAll(gone.toSet())
+        }
+        save()
+        publish()
+        return true
+    }
+
+    /** Joins several queues (in list order, each song once) into a new queue and switches to it. The originals stay. */
+    fun merge(ids: Set<Long>): Boolean {
+        if (songs.isEmpty()) return false
+        snapshotActive()
+        val paths = queues.filter { it.id in ids }.flatMap { it.paths }.distinct()
+        if (paths.isEmpty()) return false
+        val q = Q((queues.maxOfOrNull { it.id } ?: 0L) + 1L, nextName(), paths, 0, 0L)
+        queues.add(q)
+        activeId = q.id
+        loadIntoPlayer(q)
+        save()
+        publish()
+        return true
+    }
+
     private companion object {
         const val MAX_AUTO = 8
     }

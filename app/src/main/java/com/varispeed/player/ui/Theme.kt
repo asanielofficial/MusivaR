@@ -160,7 +160,11 @@ fun buildLuna(t: AppTheme, ctx: android.content.Context? = null): Luna {
     // With the Color setting at "default", Material widgets use the real (wallpaper) scheme; otherwise the palette decides.
     val base = if (t.style == ThemeStyle.Material && t.colour == "default") materialScheme(ctx, dark) else null
     val c = t.custom
-    if (c != null) return Luna(ThemeStyle.fromId(c.base), dark, paletteFor(t, ctx), null, c.fx)
+    if (c != null) {
+        // Some looks are dark in both modes, so ask the colours rather than the mode.
+        val p = paletteFor(t, ctx)
+        return Luna(ThemeStyle.fromId(c.base), isDarkPalette(p), p, null, c.fx)
+    }
     return Luna(t.style, dark, paletteFor(t, ctx), base)
 }
 
@@ -174,7 +178,7 @@ fun paletteFor(t: AppTheme, ctx: android.content.Context? = null): Palette {
         t.style == ThemeStyle.Material -> materialPalette(materialScheme(ctx, dark))
         else -> Palettes.of(t.style.id, dark)
     }
-    val colour = ThemeColours.find(t.colour).value ?: return if (c != null) base else readable(base)
+    val colour = ThemeColours.find(t.colour).value ?: return if (c != null && !c.id.startsWith(ThemePresets.PREFIX)) base else readable(base)
     return readable(withColour(base, style, dark, colour))
 }
 
@@ -194,10 +198,11 @@ private fun readable(p: Palette): Palette {
         else out.copy(selection = sel)
     }
     fun worst(pp: Palette) = minOf(contrast(pp.titleText, pp.title1), contrast(pp.titleText, pp.title2))
-    if (worst(out) < 4.5f) {
+    // Title text is large and bold, so 3:1 is enough and the bars keep their full colour.
+    if (worst(out) < 3f) {
         var a = 0f
         var t = out
-        while (a < 0.3f && worst(t) < 4.5f) { a += 0.05f; t = out.copy(title1 = darken(out.title1, a), title2 = darken(out.title2, a)) }
+        while (a < 0.3f && worst(t) < 3f) { a += 0.05f; t = out.copy(title1 = darken(out.title1, a), title2 = darken(out.title2, a)) }
         if (worst(t) > worst(out)) out = t
     }
     return out

@@ -305,7 +305,7 @@ fun SongDetailsDialog(song: Song, onLocate: (String) -> Unit, onDismiss: () -> U
         if (song.durationMs > 0) add("Length" to formatTime(song.durationMs))
         if (song.dateAdded > 0) add("Added" to fmtDate(song.dateAdded * 1000))
         val st = stats
-        add("Plays" to ((st?.playCount ?: 0).toString() + if ((st?.lastPlayed ?: 0L) > 0) " (last ${fmtDate(st!!.lastPlayed)})" else ""))
+        add("Plays" to playsText(st))
         if (st?.rate != null && kotlin.math.abs(st.rate - 1.0) > 0.0005) add("Saved speed" to "%+.2f semitones".format(rateToSemitones(st.rate)))
         if (fav) add("Favorite" to "Yes")
     }

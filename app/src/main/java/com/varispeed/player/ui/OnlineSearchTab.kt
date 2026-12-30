@@ -52,21 +52,28 @@ import com.varispeed.player.ytdl.sectionsOf
 import com.varispeed.player.ytdl.SearchSource
 
 /** What the Info option on an online row shows. */
-private class OnlineInfoData(val title: String, val lines: List<Pair<String, String>>)
+private class OnlineInfoData(val title: String, val artist: String, val lines: List<Pair<String, String>>)
 private var onlineInfo by androidx.compose.runtime.mutableStateOf<OnlineInfoData?>(null)
 
-private fun infoOf(title: String, vararg lines: Pair<String, String>) = OnlineInfoData(title, lines.filter { it.second.isNotBlank() })
+private fun infoOf(title: String, vararg lines: Pair<String, String>) = OnlineInfoData(
+    title, lines.firstOrNull { it.first == "Artist" || it.first == "Uploader" }?.second.orEmpty(), lines.filter { it.second.isNotBlank() },
+)
 
 @Composable
 private fun OnlineInfoDialog() {
     val d = onlineInfo ?: return
+    val app = LocalContext.current.app
+    val key = com.varispeed.player.data.statsKeyOf(d.title, d.artist)
+    val stats by androidx.compose.runtime.produceState<com.varispeed.player.data.StatsEntity?>(null, key) {
+        value = runCatching { app.db.statsDao().get(key) }.getOrNull()
+    }
     AlertDialog(
         onDismissRequest = { onlineInfo = null },
         title = { Text("Info") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(d.title, style = MaterialTheme.typography.titleSmall)
-                d.lines.forEach { (k, v) ->
+                (d.lines + ("Plays" to playsText(stats))).forEach { (k, v) ->
                     Text(k, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelMedium)
                     Text(v)
                 }

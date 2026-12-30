@@ -200,6 +200,13 @@ private fun Modifier.glossOverlay(l: Luna, pressed: Boolean): Modifier {
                 drawRect(Brush.verticalGradient(listOf(Fixed.white.copy(alpha = a), Fixed.white.copy(alpha = 0f)), startY = 0f, endY = h), size = Size(size.width, h))
             }
         }
+        if (!pressed && fx.gloss > 0.45f) {
+            val from = size.height * 0.6f
+            drawRect(
+                Brush.verticalGradient(listOf(Fixed.white.copy(alpha = 0f), Fixed.white.copy(alpha = 0.4f * dim)), startY = from, endY = size.height),
+                Offset(0f, from), Size(size.width, size.height - from),
+            )
+        }
         if (!pressed && fx.innerHighlight > 0f) {
             val one = 1.dp.toPx()
             drawRect(Fixed.white.copy(alpha = (fx.innerHighlight * dim).coerceIn(0f, 1f)), Offset(one, one), Size((size.width - 2 * one).coerceAtLeast(0f), one))
@@ -223,9 +230,14 @@ internal fun Modifier.windowOverlay(l: Luna): Modifier {
     val fx = l.fx
     if (l.flat || (fx.windowGradient <= 0f && fx.windowSheen <= 0f)) return this
     return drawBehind {
+        val glass = l.style == ThemeStyle.Glass
         if (fx.windowGradient > 0f) {
             val top = androidx.compose.ui.graphics.lerp(l.p.face, Fixed.white, fx.windowGradient.coerceIn(0f, 1f))
             drawRect(Brush.verticalGradient(0f to top, 0.6f to l.p.face, 1f to l.p.face))
+        }
+        if (glass && fx.windowSheen > 0f) {
+            val tint = l.p.title2
+            drawRect(Brush.verticalGradient(listOf(tint.copy(alpha = 0.34f), tint.copy(alpha = 0f)), startY = 0f, endY = size.height * 0.4f))
         }
         if (fx.windowSheen > 0f) {
             val a = (fx.windowSheen * (if (l.dark) 0.5f else 1f)).coerceIn(0f, 1f)
@@ -296,7 +308,14 @@ fun Modifier.titleBar(): Modifier {
     val l = LocalLuna.current
     val p = l.p
     if (l.flat) return this.background(p.title1)
-    val brush = if (l.bevel) Brush.horizontalGradient(listOf(p.title1, p.title2)) else Brush.verticalGradient(listOf(p.title1, p.title2))
+    val brush = when (l.style) {
+        ThemeStyle.Bevel -> Brush.horizontalGradient(listOf(p.title1, p.title2))
+        ThemeStyle.Gel -> Brush.verticalGradient(
+            0f to brighter(p.title1, 0.45f), 0.1f to p.title1, 0.42f to p.title2, 0.82f to p.title2,
+            0.93f to brighter(p.title2, 0.2f), 1f to darker(p.title2, 0.35f),
+        )
+        else -> Brush.verticalGradient(listOf(p.title1, p.title2))
+    }
     var m = this.background(brush)
     val fx = l.fx
     val dim = if (l.dark) 0.5f else 1f

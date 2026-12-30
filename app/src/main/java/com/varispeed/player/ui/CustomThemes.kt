@@ -123,7 +123,7 @@ class CustomThemes(private val file: File) {
         runCatching { if (file.exists()) list.addAll(parse(file.readText()).getOrThrow()) }
     }
 
-    fun find(id: String?): CustomTheme? = if (id.isNullOrEmpty()) null else list.firstOrNull { it.id == id }
+    fun find(id: String?): CustomTheme? = if (id.isNullOrEmpty()) null else ThemePresets.find(id) ?: list.firstOrNull { it.id == id }
 
     fun save() { runCatching { file.writeText(write(list)) } }
 

@@ -96,26 +96,7 @@ private fun AppearanceTab(store: ThemeStore) {
     val t = store.theme
     val settings = LocalContext.current.app.settings
     val app = LocalContext.current.app
-    Section("Theme") {
-        Text("Mode", style = MaterialTheme.typography.bodyMedium)
-        ChipRow(ThemeMode.entries, t.mode, { it.label }) { store.update(t.copy(mode = it)); app.widgetUpdater.refresh() }
-        Text("Theme", style = MaterialTheme.typography.bodyMedium)
-        ChipRow(ThemeStyle.entries, if (t.customId.isEmpty()) t.style else null, { it?.label.orEmpty() }) { it?.let { st -> store.update(t.copy(style = st, customId = "", custom = null)); app.widgetUpdater.refresh() } }
-        if (t.style == ThemeStyle.Material) {
-            Text(
-                "Material You takes its colours from your wallpaper on Android 12 and newer (a standard purple palette on older versions). Pick a Color below to override the accent.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        Text("Color", style = MaterialTheme.typography.bodyMedium)
-        ChipRow(ThemeColours.all, ThemeColours.find(t.colour), { it.label }) { store.update(t.copy(colour = it.id)); app.widgetUpdater.refresh() }
-        Text(
-            "Color changes the highlights, title bars and borders of any theme. Each theme has a light and a dark version. The choice applies everywhere at once, including the home-screen widget.",
-            style = MaterialTheme.typography.bodySmall,
-        )
-    }
-    CustomThemeSection(store)
-    Section("Preview") { ThemePreview() }
+    ThemeStudio(store)
 
     Section("Layout") {
         ToggleRow("Labels on the tab bar", t.tabLabels, { store.update(t.copy(tabLabels = it)) }, "Off: icons only.")
@@ -417,29 +398,6 @@ fun Section(title: String, content: @Composable () -> Unit) {
 internal fun <T> ChipRow(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { o -> AppChoice(label(o), o == selected, { onSelect(o) }) }
-    }
-}
-
-/** A title bar, a list with one selected row and a button, drawn with the current theme. */
-@Composable
-private fun ThemePreview() {
-    val l = LocalLuna.current
-    Column(Modifier.fillMaxWidth().raisedPanel()) {
-        Row(Modifier.fillMaxWidth().titleBar().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            ProvideTitleColors { Text("Preview", style = MaterialTheme.typography.titleSmall.copy(color = l.p.titleText)) }
-        }
-        Column(Modifier.padding(8.dp)) {
-            Column(Modifier.fillMaxWidth().sunkenPanel()) {
-                Text("Selected song", Modifier.fillMaxWidth().background(l.p.selection).padding(8.dp), color = l.p.selectionText)
-                Text("Another song", Modifier.fillMaxWidth().padding(8.dp), color = l.p.text)
-                Text("A third song", Modifier.fillMaxWidth().padding(8.dp), color = l.p.text)
-            }
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppButton(onClick = {}) { Text("Button") }
-                AppButton(onClick = {}, tonal = true) { Text("Default") }
-                AppChoice("Chosen", true, {})
-            }
-        }
     }
 }
 

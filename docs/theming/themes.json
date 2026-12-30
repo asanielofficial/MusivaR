@@ -20,7 +20,7 @@
         "title1": "#000080",
         "title2": "#1084d0",
         "titleText": "#ffffff",
-        "wave": "#000080",
+        "wave": "#0000c8",
         "buttonTop": "#c0c0c0",
         "buttonBottom": "#c0c0c0",
         "hover": "#c0c0c0"
@@ -34,12 +34,12 @@
         "dark": "#000000",
         "edge": "#707070",
         "border": "#707070",
-        "selection": "#2f62b5",
+        "selection": "#1f5fe0",
         "selectionText": "#ffffff",
-        "title1": "#101850",
-        "title2": "#2a5a8a",
+        "title1": "#00007a",
+        "title2": "#1a8fe8",
         "titleText": "#ffffff",
-        "wave": "#6fb3ff",
+        "wave": "#40c4ff",
         "buttonTop": "#3c3c3c",
         "buttonBottom": "#3c3c3c",
         "hover": "#3c3c3c"
@@ -57,35 +57,35 @@
         "shadow": "#aca899",
         "dark": "#716f64",
         "edge": "#ffffff",
-        "border": "#7f9db9",
-        "selection": "#316ac5",
+        "border": "#4d8fd1",
+        "selection": "#2a67d8",
         "selectionText": "#ffffff",
-        "title1": "#3a93ff",
-        "title2": "#0053e1",
+        "title1": "#0a97ff",
+        "title2": "#0048d8",
         "titleText": "#ffffff",
-        "wave": "#316ac5",
+        "wave": "#1262e0",
         "buttonTop": "#ffffff",
-        "buttonBottom": "#e3e1d4",
-        "hover": "#f8b331"
+        "buttonBottom": "#dedac4",
+        "hover": "#ffaa00"
       },
       "dark": {
-        "face": "#37352e",
-        "window": "#1f1e1a",
-        "text": "#ece9dc",
-        "light": "#45433a",
-        "shadow": "#1a1916",
-        "dark": "#8a8674",
-        "edge": "#5c594d",
-        "border": "#5d7391",
-        "selection": "#316ac5",
+        "face": "#232b45",
+        "window": "#121830",
+        "text": "#eef1fa",
+        "light": "#303a5c",
+        "shadow": "#0c1022",
+        "dark": "#7d8cc0",
+        "edge": "#46548a",
+        "border": "#3f6fd0",
+        "selection": "#2b6dff",
         "selectionText": "#ffffff",
-        "title1": "#2468c4",
-        "title2": "#0a2f78",
+        "title1": "#2a86ff",
+        "title2": "#0626a8",
         "titleText": "#ffffff",
-        "wave": "#6ea8ff",
-        "buttonTop": "#56534a",
-        "buttonBottom": "#3c3a33",
-        "hover": "#c98f24"
+        "wave": "#55b4ff",
+        "buttonTop": "#46578f",
+        "buttonBottom": "#27335c",
+        "hover": "#ffb020"
       }
     },
     {
@@ -93,42 +93,42 @@
       "name": "Glass",
       "style": "glass",
       "light": {
-        "face": "#f0f0f0",
+        "face": "#e3eefb",
         "window": "#ffffff",
         "text": "#000000",
-        "light": "#e8e8e8",
-        "shadow": "#c8c8c8",
-        "dark": "#707070",
+        "light": "#d3e4f7",
+        "shadow": "#a9c3e2",
+        "dark": "#4a6f9c",
         "edge": "#ffffff",
-        "border": "#abadb3",
-        "selection": "#3399ff",
+        "border": "#7fa8d8",
+        "selection": "#1478e8",
         "selectionText": "#ffffff",
-        "title1": "#d6e6f7",
-        "title2": "#a9c4e0",
+        "title1": "#c4e3ff",
+        "title2": "#5aa6ee",
         "titleText": "#000000",
-        "wave": "#2b78c5",
-        "buttonTop": "#f3f3f3",
-        "buttonBottom": "#d2d2d2",
-        "hover": "#3c7fb1"
+        "wave": "#0a72d8",
+        "buttonTop": "#f6fbff",
+        "buttonBottom": "#aed1f4",
+        "hover": "#1d8fe0"
       },
       "dark": {
-        "face": "#2d2f33",
-        "window": "#1b1d20",
-        "text": "#e6e9ee",
-        "light": "#3a3d42",
-        "shadow": "#141517",
-        "dark": "#7a808a",
-        "edge": "#50545b",
-        "border": "#4d525a",
-        "selection": "#2f7fd1",
+        "face": "#15213a",
+        "window": "#0b1224",
+        "text": "#eaf2ff",
+        "light": "#22345a",
+        "shadow": "#070c18",
+        "dark": "#6f93c8",
+        "edge": "#3b5788",
+        "border": "#35578f",
+        "selection": "#0f7ff0",
         "selectionText": "#ffffff",
-        "title1": "#45596e",
-        "title2": "#232f3d",
+        "title1": "#2f74c4",
+        "title2": "#0e2350",
         "titleText": "#ffffff",
-        "wave": "#62b0f5",
-        "buttonTop": "#4a4e55",
-        "buttonBottom": "#33363c",
-        "hover": "#4f9fd6"
+        "wave": "#2fd4ff",
+        "buttonTop": "#3c6097",
+        "buttonBottom": "#182a4c",
+        "hover": "#3fc0ff"
       }
     }
   ],
@@ -189,32 +189,52 @@
     {
       "id": "teal",
       "name": "Teal",
-      "value": "#0f7c80"
+      "value": "#00949a"
     },
     {
       "id": "green",
       "name": "Green",
-      "value": "#3a7d32"
+      "value": "#1f9d27"
     },
     {
       "id": "purple",
       "name": "Purple",
-      "value": "#6b3fa0"
+      "value": "#7b22d6"
     },
     {
       "id": "red",
       "name": "Red",
-      "value": "#b03038"
+      "value": "#d0142c"
     },
     {
       "id": "orange",
       "name": "Orange",
-      "value": "#b35c00"
+      "value": "#e06c00"
     },
     {
       "id": "graphite",
       "name": "Graphite",
       "value": "#5f6368"
+    },
+    {
+      "id": "blue",
+      "name": "Blue",
+      "value": "#0a5cf0"
+    },
+    {
+      "id": "pink",
+      "name": "Pink",
+      "value": "#e0218a"
+    },
+    {
+      "id": "gold",
+      "name": "Gold",
+      "value": "#b88a00"
+    },
+    {
+      "id": "lime",
+      "name": "Lime",
+      "value": "#5c9e00"
     }
   ]
 }
