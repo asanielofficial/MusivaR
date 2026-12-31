@@ -40,6 +40,12 @@ class QueueManager(context: Context, private val player: Player) : Player.Listen
         publish()
     }
 
+    /** The queue in use now. */
+    val currentId: Long get() = activeId
+
+    /** Every song in the library, by path. */
+    val library: Map<String, Song> get() = songs
+
     fun setSongs(list: List<Song>) {
         songs = list.associateBy { it.path }
     }

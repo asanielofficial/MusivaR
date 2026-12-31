@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.automirrored.filled.Notes
 import com.varispeed.player.data.splitArtists
 import com.varispeed.player.data.EXTRA_ALBUM_ID
@@ -215,11 +216,15 @@ fun NowPlaying(
                             tint = if (showLyrics) MaterialTheme.colorScheme.primary else LocalContentColor.current,
                         )
                     }
+                    if (app.together.active) TitleIconButton(onClick = { app.together.showDialog = true }) {
+                        Icon(Icons.Filled.Group, "Listen together")
+                    }
                     if (app.settings.npShowSleepButton) TitleIconButton(onClick = { showSleep = true }) { Icon(Icons.Filled.Bedtime, "Sleep timer") }
                     TitleIconButton(onClick = { showQueue = true }) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "Queue") }
                     Box {
                         TitleIconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(text = { Text("Listen together…") }, onClick = { menu = false; app.together.showDialog = true })
                             DropdownMenuItem(
                                 text = { Text("Add to playlist…") },
                                 enabled = loopId != null,

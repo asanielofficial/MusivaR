@@ -100,13 +100,34 @@ object Stream {
 class OnlineResolver(private val ctx: Context) : ResolvingDataSource.Resolver {
     override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
         val u = dataSpec.uri
-        if (u.scheme != "ytm") return dataSpec
-        val id = u.schemeSpecificPart
+        if (u.scheme != "ytm" && u.scheme != "ltq") return dataSpec
+        val id = if (u.scheme == "ytm") u.schemeSpecificPart else find(u)
         val info = try {
             Stream.resolve(ctx, id)
         } catch (e: Exception) {
             throw IOException(e.message, e)
         }
         return dataSpec.withUri(Uri.parse(info.url)).withAdditionalHeaders(info.headers)
+    }
+
+    /** "Listen together" songs this phone doesn't have: searched for by artist and title, closest length wins. */
+    private fun find(u: Uri): String {
+        val query = Uri.decode(u.encodedSchemeSpecificPart)
+        val seconds = u.fragment?.toIntOrNull() ?: 0
+        found[query]?.let { return it }
+        val hits = try {
+            val enc = java.net.URLEncoder.encode(query, "UTF-8")
+            Ytdl.lookup(ctx, "https://music.youtube.com/search?q=$enc#songs", SearchSource.YouTube, 5).entries
+        } catch (e: Exception) {
+            throw IOException("Couldn't search for this song", e)
+        }
+        val best = hits.firstOrNull { seconds > 0 && kotlin.math.abs(it.durationSec - seconds) <= 4 } ?: hits.firstOrNull()
+        val id = best?.let { Stream.idOf(it.url) } ?: throw IOException("Not found online")
+        found[query] = id
+        return id
+    }
+
+    private companion object {
+        val found = java.util.concurrent.ConcurrentHashMap<String, String>()
     }
 }

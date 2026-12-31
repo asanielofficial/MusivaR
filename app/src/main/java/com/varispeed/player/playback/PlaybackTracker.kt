@@ -59,15 +59,19 @@ class PlaybackTracker(
 
     private var lastRequestedRate: Double? = null
 
+    /** Set while listening together as a listener: the host's speed rules, so saved speeds are left alone. */
+    var onUserRate: ((Double) -> Unit)? = null
+
     /** Live-applies a rate (slider drag). Call [persistRate] when the gesture ends. */
     fun applyRate(rate: Double) {
         val r = rate.coerceIn(VarispeedAudioProcessor.MIN_RATE, VarispeedAudioProcessor.MAX_RATE)
         lastRequestedRate = r
         player.setPlaybackSpeed(r.toFloat())
+        onUserRate?.invoke(r)
     }
 
     fun persistRate() {
-        if (keepRate) return
+        if (keepRate || onUserRate != null) return
         val path = keyOf(player.currentMediaItem) ?: return
         val r = lastRequestedRate ?: player.playbackParameters.speed.toDouble()
         scope.launch { dao.saveRate(path, if (abs(r - 1.0) < 1e-4) null else r) }
@@ -103,7 +107,7 @@ class PlaybackTracker(
         curKey = keyOf(mediaItem)
         listenedMs = 0
         counted = false
-        if (mediaItem == null || keepRate) return
+        if (mediaItem == null || keepRate || onUserRate != null) return
         scope.launch {
             val saved = keyOf(mediaItem)?.let { dao.get(it) }?.rate ?: 1.0
             if (player.currentMediaItem?.mediaId == mediaItem.mediaId) {

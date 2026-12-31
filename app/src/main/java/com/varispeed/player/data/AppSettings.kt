@@ -68,6 +68,9 @@ class AppSettings(private val prefs: SharedPreferences) {
     var convReplace by PrefBool(prefs, "conv_replace", true)
 
     /** In-app updater: quiet check on start, GitHub repo, optional read-only token (needed while the repo is private), and a skipped build number. */
+    /** Listen together: the name others see, and how far behind this phone's sound arrives (Bluetooth). */
+    var ltName by PrefString(prefs, "lt_name", "")
+    var ltDelayMs by PrefInt(prefs, "lt_delay", 0)
     var updAuto by PrefBool(prefs, "upd_auto", true)
     var updRepo by PrefString(prefs, "upd_repo", "asanielofficial/MusivaR")
     var updToken by PrefString(prefs, "upd_token", "")

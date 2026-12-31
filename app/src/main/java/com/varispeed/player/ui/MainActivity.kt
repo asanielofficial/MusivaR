@@ -103,4 +103,5 @@ private fun Root(vm: LibraryViewModel) {
 
     AppRoot(vm, ui, granted) { launcher.launch(requested) }
     UpdateHost()
+    TogetherHost()
 }

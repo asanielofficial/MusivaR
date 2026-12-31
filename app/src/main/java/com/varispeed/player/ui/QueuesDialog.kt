@@ -95,10 +95,10 @@ fun QueuesDialog(onDismiss: () -> Unit) {
                     } else {
                         Text("${picked.size} selected", style = MaterialTheme.typography.labelLarge)
                         AppButton(onClick = { picked = if (picked.size == mgr.infos.size) emptySet() else mgr.infos.map { it.id }.toSet() }, tonal = true) { Text("All") }
-                        AppButton(onClick = { confirmDelete = true }, enabled = picked.isNotEmpty()) { Text("Delete") }
+                        AppButton(onClick = { confirmDelete = true }, enabled = picked.isNotEmpty() && !ctx.app.together.isGuest) { Text("Delete") }
                         AppButton(onClick = {
                             if (mgr.merge(picked)) onDismiss() else note = "Nothing to merge, or the library is still loading."
-                        }, enabled = picked.size > 1) { Text("Merge") }
+                        }, enabled = picked.size > 1 && !ctx.app.together.isGuest) { Text("Merge") }
                         AppButton(onClick = { stopPicking() }, tonal = true) { Text("Done") }
                     }
                 }
@@ -108,6 +108,7 @@ fun QueuesDialog(onDismiss: () -> Unit) {
                         Modifier.fillMaxWidth().pickedLook(picking && q.id in picked).combinedClickable(
                             onClick = {
                                 if (picking) toggle(q.id)
+                                else if (ctx.app.together.isGuest) note = "Leave the listening session first."
                                 else if (mgr.switchTo(q.id)) onDismiss() else note = "The library is still loading. Try again in a moment."
                             },
                             onLongClick = { picking = true; toggle(q.id) },
@@ -138,7 +139,7 @@ fun QueuesDialog(onDismiss: () -> Unit) {
                 note?.let { Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall) }
             }
         },
-        confirmButton = { AppButton(onClick = { creating = true }) { Text("+ New queue") } },
+        confirmButton = { AppButton(onClick = { creating = true }, enabled = !ctx.app.together.isGuest) { Text("+ New queue") } },
         dismissButton = { AppButton(onClick = onDismiss, tonal = true) { Text("Close") } },
     )
 }

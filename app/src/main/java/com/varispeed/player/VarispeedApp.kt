@@ -46,6 +46,7 @@ class VarispeedApp : Application() {
     val playLog: PlayLog by lazy { PlayLog(this) }
     /** Songs moved past before they counted as played (a skip). */
     val skipLog: PlayLog by lazy { PlayLog(this, "skips.log") }
+    val together: com.varispeed.player.together.Together by lazy { com.varispeed.player.together.Together(this) }
     val updater: com.varispeed.player.data.Updater by lazy { com.varispeed.player.data.Updater(this) }
     val converter: com.varispeed.player.data.Converter by lazy { com.varispeed.player.data.Converter(this) }
     val ruleLists: com.varispeed.player.data.RuleLists by lazy { com.varispeed.player.data.RuleLists(java.io.File(filesDir, "rule_lists.json")) }
@@ -91,7 +92,7 @@ class VarispeedApp : Application() {
     val crossfader: Crossfader by lazy {
         Crossfader(
             main = player, mixer = volumeMixer, settings = settings, scope = scope,
-            sleepWaitsForSongEnd = { sleepTimer.endOfSong },
+            sleepWaitsForSongEnd = { sleepTimer.endOfSong || together.isGuest },
             newPlayer = {
                 val chain = VarispeedChain(VarispeedAudioProcessor(), EffectsProcessor(effects))
                 ExoPlayer.Builder(this, VarispeedRenderersFactory(this, chain))
@@ -121,6 +122,7 @@ class VarispeedApp : Application() {
     fun startPlayback(items: List<androidx.media3.common.MediaItem>, index: Int) {
         if (items.isEmpty()) return
         val at = index.coerceIn(0, items.size - 1)
+        if (together.isGuest) return together.onGuestPlay(items, at)
         val same = player.mediaItemCount == items.size && items.indices.all { player.getMediaItemAt(it).mediaId == items[it].mediaId }
         if (same) {
             player.seekTo(at, 0L); player.prepare(); player.play(); return
@@ -133,6 +135,7 @@ class VarispeedApp : Application() {
     }
 
     fun beginPlayback(items: List<androidx.media3.common.MediaItem>, index: Int, fresh: Boolean) {
+        if (together.isGuest) return together.onGuestPlay(items, index)
         if (fresh) queues.create("", auto = true)
         player.setMediaItems(items, index, 0L)
         player.prepare()

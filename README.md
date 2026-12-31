@@ -400,3 +400,10 @@ Follows the two new upstream commits (selection and background looks, effects no
 - **Easier editor:** "Customise this theme" copies any look; one-tap Finish presets, grouped colour tiles, and a colour picker with a colour square, hue strip and quick colours.
 - **Queues:** Select (or long-press) several queues to delete or merge them.
 - **Info** shows the play count and last play for queue items and online rows too.
+
+## Update 56 — Listen together
+- Start a session from the Now Playing menu (or Settings), share the 8-character room code, and others join and play in step on their own phones.
+- **Both routes, picked automatically:** direct over the same Wi-Fi when the host is found there, otherwise through a free public MQTT broker. Messages are encrypted with a key derived from the room code. Only song names, lengths and positions are sent, never audio.
+- **Songs:** each phone uses its own copy (matched by title and artist), else streams it from online search.
+- **Control:** the host decides; a switch lets everyone control. The **shared queue** is on by default: listeners add songs with the usual Play / Add to queue actions.
+- Listeners follow the host's varispeed, with small speed nudges for drift and a delay setting for Bluetooth headphones. Their own queue is restored on leaving.

@@ -164,6 +164,11 @@ private val START_TABS = listOf("Songs", "Albums", "Artists", "Genres", "Folders
 private fun PlaybackTab() {
     val app = LocalContext.current.app
     val settings = app.settings
+    Section("Listen together") {
+        val together = LocalContext.current.app.together
+        Text("Play the same music in step with friends, on the same Wi-Fi or over the internet. Also in the Now Playing menu.", style = MaterialTheme.typography.bodySmall)
+        AppButton(onClick = { together.showDialog = true }) { Text(if (together.active) "Show session" else "Start or join") }
+    }
     Section("Playback") {
         ToggleRow(
             "One varispeed setting for all songs",
