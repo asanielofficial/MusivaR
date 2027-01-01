@@ -150,6 +150,8 @@ private fun MatchAlbum(group: List<Song>, onApply: (List<Pair<Song, TagEdit>>) -
         searching = false
     }
 
+    var findingCover by remember { mutableStateOf(false) }
+
     fun choose(h: ReleaseHit) {
         scope.launch {
             loadingRelease = true; error = null
@@ -168,6 +170,24 @@ private fun MatchAlbum(group: List<Song>, onApply: (List<Pair<Song, TagEdit>>) -
     }
 
     val r = info
+    if (findingCover) {
+        val name = if (single) songQ else albumQ.ifBlank { songQ }
+        CoverPickerContent(
+            initialQuery = "$artistQ $name".trim(),
+            // From the search page the picture is written at once; from the review it replaces the release's cover.
+            confirmLabel = if (r != null) "Use this cover" else if (single) "Write cover" else "Write to ${group.size} songs",
+            onPick = { bytes ->
+                findingCover = false
+                if (r == null) onApply(group.map { it to TagEdit().apply { art = bytes } })
+                else {
+                    cover = bytes
+                    fieldOn[8] = true
+                }
+            },
+            onClose = { findingCover = false },
+        )
+        return
+    }
     if (r == null) {
         BackHandler(enabled = false) {}
         Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -192,6 +212,7 @@ private fun MatchAlbum(group: List<Song>, onApply: (List<Pair<Song, TagEdit>>) -
                 AppButton(onSkip, tonal = true) { Text(if (single) "Skip" else "Skip album") }
                 if (searching || loadingRelease) AppSpinner()
             }
+            AppButton({ findingCover = true }, tonal = true) { Text("Cover from SoundCloud / Bandcamp…") }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (!searching && error == null && hits.isEmpty()) Text("No releases found. Try a shorter album name or drop the artist.", style = MaterialTheme.typography.bodySmall)
             LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
@@ -294,7 +315,7 @@ private fun MatchAlbum(group: List<Song>, onApply: (List<Pair<Song, TagEdit>>) -
                     enabled = cover != null, tonal = true,
                 ) { Text("Cover only") }
                 AppButton(onClick = { for (k in fieldOn.indices) fieldOn[k] = true }) { Text("All fields") }
-                if (cover == null) Text("No cover for this release", style = MaterialTheme.typography.bodySmall)
+                AppButton(onClick = { findingCover = true }, tonal = true) { Text("Other cover…") }
             }
             FIELDS.chunked(3).forEachIndexed { row, names ->
                 Row(verticalAlignment = Alignment.CenterVertically) {

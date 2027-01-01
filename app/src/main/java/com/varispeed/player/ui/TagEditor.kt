@@ -163,6 +163,7 @@ private fun EditorBody(
             else { newArt = bytes; removeArt = false }
         }
     }
+    var findingCover by remember { mutableStateOf(false) }
     val preview = remember(newArt) { newArt?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } }
 
     val edit = TagEdit().apply {
@@ -179,6 +180,16 @@ private fun EditorBody(
     }
     val others = albumSongs.filter { it.path != song.path }
     val artChanged = newArt != null || (removeArt && newArt == null)
+
+    if (findingCover) {
+        CoverPickerContent(
+            initialQuery = "${artist.trim()} ${title.trim()}".trim(),
+            confirmLabel = "Use this cover",
+            onPick = { newArt = it; removeArt = false; findingCover = false },
+            onClose = { findingCover = false },
+        )
+        return
+    }
 
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -200,6 +211,7 @@ private fun EditorBody(
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     AppButton(onClick = { picker.launch("image/*") }) { Text("Choose image…") }
+                    AppButton(onClick = { findingCover = true }) { Text("Find online…") }
                     AppButton(onClick = { newArt = null; removeArt = true }, enabled = info.hasArt || newArt != null) { Text("Remove art") }
                     if (artChanged) AppButton(onClick = { newArt = null; removeArt = false }) { Text("Undo art change") }
                 }

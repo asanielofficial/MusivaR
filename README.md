@@ -407,3 +407,7 @@ Follows the two new upstream commits (selection and background looks, effects no
 - **Songs:** each phone uses its own copy (matched by title and artist), else streams it from online search.
 - **Control:** the host decides; a switch lets everyone control. The **shared queue** is on by default: listeners add songs with the usual Play / Add to queue actions.
 - Listeners follow the host's varispeed, with small speed nudges for drift and a delay setting for Bluetooth headphones. Their own queue is restored on leaving.
+
+## Update 57 — Cover search and a new Tidy screen
+- **Cover art from SoundCloud or Bandcamp:** pick from a grid of results, or paste a track, album or picture link. Available from Match online, Edit tags ("Find online…") and Tidy.
+- **Tidy** (Playlists → Tidy) now lists problem albums: filter by what is missing (including **No cover**), search any album or song, open one to match it, find a cover or edit tags, and compare duplicate copies side by side.
