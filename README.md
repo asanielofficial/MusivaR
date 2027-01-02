@@ -416,3 +416,9 @@ Follows the two new upstream commits (selection and background looks, effects no
 - **ListenBrainz and Last.fm** (Settings → Playback → Scrobbling). A song is sent once half of it, or 4 minutes, has been heard (measured in song time, so varispeed doesn't change it). "Now playing" is sent too.
 - Listens made offline are stored and sent later.
 - ListenBrainz needs your user token. Last.fm needs your own free API key and secret, then approval in the browser; your password is never typed into the app.
+
+## Update 59 — Discord Rich Presence
+- **Settings → Playback → Discord → Show what I'm playing** (off by default): song, artist and a countdown that follows varispeed, shown as "Listening" on your profile. Needs the Discord app on the same phone, signed in; there is no sign-in in MusivaR.
+- Album art is looked up on MusicBrainz / Cover Art Archive (can be turned off).
+- Uses Discord's official Social SDK. Building: CI downloads it from a private repository with the `DISCORD_SDK_TOKEN` secret; without it the app builds without this feature.
+

@@ -5,6 +5,10 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+// Discord's SDK may only be shipped inside an app, so it is not in this repository: CI puts it in libs/ before building.
+// Without it the app builds the same, minus Rich Presence.
+val discordAar = file("libs/discord_partner_sdk.aar")
+
 android {
     namespace = "com.varispeed.player"
     compileSdk = 35
@@ -19,6 +23,19 @@ android {
         versionName = "0.6.$run"
         // yt-dlp (Python) and ffmpeg are big; ship only the 64-bit ARM build that current phones use.
         ndk { abiFilters += listOf("arm64-v8a") }
+    }
+
+    if (discordAar.exists()) {
+        ndkVersion = "27.0.12077973"
+        defaultConfig { externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_static" } } }
+        externalNativeBuild {
+            cmake {
+                path = file("src/main/cpp/CMakeLists.txt")
+                version = "3.22.1"
+            }
+        }
+        // The same library comes in with the SDK's package and with the native build.
+        packaging { jniLibs { pickFirsts += "**/libdiscord_partner_sdk.so" } }
     }
 
     // The APK is named MusivaR-<version>.apk.
@@ -87,6 +104,8 @@ dependencies {
     implementation("androidx.room:room-runtime:$room")
     implementation("androidx.room:room-ktx:$room")
     ksp("androidx.room:room-compiler:$room")
+
+    if (discordAar.exists()) implementation(files(discordAar))
 
     testImplementation("junit:junit:4.13.2")
 }

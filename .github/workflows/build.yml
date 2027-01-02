@@ -25,6 +25,22 @@ jobs:
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
+      # Discord's SDK is kept in a private repository; it may not be published on its own.
+      - name: Fetch the Discord SDK
+        env:
+          GH_TOKEN: ${{ secrets.DISCORD_SDK_TOKEN }}
+        run: |
+          skip() { echo "::warning::$1, so this build has no Discord Rich Presence"; exit 0; }
+          [ -n "$GH_TOKEN" ] || skip "DISCORD_SDK_TOKEN is not set"
+          work="$RUNNER_TEMP/discord"
+          gh release download sdk -R asanielofficial/MusivaR-sdk -p '*.zip' -D "$work" || skip "The SDK could not be downloaded (expired token?)"
+          unzip -q "$work"/*.zip discord_social_sdk/lib/release/discord_partner_sdk.aar -d "$work"
+          unzip -q "$work/discord_social_sdk/lib/release/discord_partner_sdk.aar" -d "$work/aar"
+          mkdir -p app/libs/discord
+          cp "$work/discord_social_sdk/lib/release/discord_partner_sdk.aar" app/libs/
+          cp -r "$work/aar/jni" app/libs/discord/jni
+          cp -r "$work/aar/prefab/modules/discord_partner_sdk/include" app/libs/discord/include
+
       - name: Unit tests
         run: gradle :app:testDebugUnitTest
 

@@ -165,6 +165,7 @@ private fun PlaybackTab() {
     val app = LocalContext.current.app
     val settings = app.settings
     Section("Scrobbling") { ScrobbleSettings() }
+    Section("Discord") { DiscordSettings() }
     Section("Listen together") {
         val together = LocalContext.current.app.together
         Text("Play the same music in step with friends, on the same Wi-Fi or over the internet. Also in the Now Playing menu.", style = MaterialTheme.typography.bodySmall)

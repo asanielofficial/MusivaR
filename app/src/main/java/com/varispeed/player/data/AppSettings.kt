@@ -71,6 +71,9 @@ class AppSettings(private val prefs: SharedPreferences) {
     /** Listen together: the name others see, and how far behind this phone's sound arrives (Bluetooth). */
     var ltName by PrefString(prefs, "lt_name", "")
     var ltDelayMs by PrefInt(prefs, "lt_delay", 0)
+    /** Discord Rich Presence. */
+    var discordOn by PrefBool(prefs, "discord_on", false)
+    var discordArt by PrefBool(prefs, "discord_art", true)
     /** Scrobbling: ListenBrainz user token; Last.fm API account, session and the token awaiting approval. */
     var lbToken by PrefString(prefs, "lb_token", "")
     var lbUser by PrefString(prefs, "lb_user", "")

@@ -79,6 +79,10 @@ class VarispeedApp : Application() {
         com.varispeed.player.scrobble.Scrobbler(settings, java.io.File(filesDir, "scrobbles.jsonl"), scope)
     }
 
+    val discord: com.varispeed.player.discord.DiscordPresence by lazy {
+        com.varispeed.player.discord.DiscordPresence(this, player, settings, scope)
+    }
+
     val queueStore: QueueStore by lazy { QueueStore(this, player, prefs, scope) }
 
     val themeStore: ThemeStore by lazy { ThemeStore(prefs, filesDir) }
@@ -175,6 +179,7 @@ class VarispeedApp : Application() {
     override fun onCreate() {
         super.onCreate()
         crossfader.start()
+        discord.run()
         com.varispeed.player.scrobble.ScrobbleListener(player, scrobbler, settings, scope)
         com.varispeed.player.playback.SilenceWatchdog(player, effects, volumeMixer, scope).start()
         replayGain.refresh()
