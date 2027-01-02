@@ -411,3 +411,8 @@ Follows the two new upstream commits (selection and background looks, effects no
 ## Update 57 — Cover search and a new Tidy screen
 - **Cover art from SoundCloud or Bandcamp:** pick from a grid of results, or paste a track, album or picture link. Available from Match online, Edit tags ("Find online…") and Tidy.
 - **Tidy** (Playlists → Tidy) now lists problem albums: filter by what is missing (including **No cover**), search any album or song, open one to match it, find a cover or edit tags, and compare duplicate copies side by side.
+
+## Update 58 — Scrobbling
+- **ListenBrainz and Last.fm** (Settings → Playback → Scrobbling). A song is sent once half of it, or 4 minutes, has been heard (measured in song time, so varispeed doesn't change it). "Now playing" is sent too.
+- Listens made offline are stored and sent later.
+- ListenBrainz needs your user token. Last.fm needs your own free API key and secret, then approval in the browser; your password is never typed into the app.

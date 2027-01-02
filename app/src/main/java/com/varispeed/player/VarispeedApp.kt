@@ -75,6 +75,10 @@ class VarispeedApp : Application() {
 
     val tracker: PlaybackTracker by lazy { PlaybackTracker(player, db.statsDao(), prefs, scope, settings, playLog, skipLog) }
 
+    val scrobbler: com.varispeed.player.scrobble.Scrobbler by lazy {
+        com.varispeed.player.scrobble.Scrobbler(settings, java.io.File(filesDir, "scrobbles.jsonl"), scope)
+    }
+
     val queueStore: QueueStore by lazy { QueueStore(this, player, prefs, scope) }
 
     val themeStore: ThemeStore by lazy { ThemeStore(prefs, filesDir) }
@@ -171,6 +175,7 @@ class VarispeedApp : Application() {
     override fun onCreate() {
         super.onCreate()
         crossfader.start()
+        com.varispeed.player.scrobble.ScrobbleListener(player, scrobbler, settings, scope)
         com.varispeed.player.playback.SilenceWatchdog(player, effects, volumeMixer, scope).start()
         replayGain.refresh()
         player.addListener(object : androidx.media3.common.Player.Listener {
