@@ -3,6 +3,8 @@ package com.varispeed.player.discord
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.content.Intent
+import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
+private const val DISCORD = "com.discord"
 private const val APPLICATION_ID = 1588791967200845847L
 private const val MIN_GAP_MS = 4_000L
 private const val RETRY_MS = 30_000L
@@ -61,6 +64,47 @@ class DiscordPresence(
         }
     }
 
+    private fun discordVersion(): String? =
+        runCatching { app.packageManager.getPackageInfo(DISCORD, 0).versionName }.getOrNull()
+
+    private fun offersPresence(): Boolean =
+        app.packageManager.resolveService(Intent("com.discord.socialsdk.rpc.IDiscordRpcService").setPackage(DISCORD), 0) != null
+
+    private fun discordProblem(): String? = when {
+        discordVersion() == null -> "The Discord app isn't installed on this phone."
+        !offersPresence() -> "This Discord app doesn't accept presence from other apps. Update Discord."
+        else -> null
+    }
+
+    /** Everything that helps find out why nothing shows, as text the user can copy. */
+    suspend fun report(): String {
+        val head = buildString {
+            appendLine("MusivaR " + runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull())
+            appendLine("Android ${Build.VERSION.RELEASE}")
+            appendLine("Discord app: ${discordVersion() ?: "not installed"}")
+            appendLine("Presence service found: ${offersPresence()}")
+            appendLine("SDK included: $bundled, started: $started")
+            appendLine("Switch on: ${settings.discordOn}, offline mode: ${settings.offlineMode}, playing: ${player.isPlaying}")
+            appendLine("Status: ${status.ifEmpty { "none" }}")
+            if (started) {
+                appendLine("Last update: " + listOf("none", "waiting for Discord", "accepted", "refused").getOrElse(DiscordBridge.state()) { "?" })
+                val error = DiscordBridge.error().toString(Charsets.UTF_8)
+                if (error.isNotEmpty()) appendLine("Error: $error")
+                appendLine("--- SDK ---")
+                appendLine(DiscordBridge.log().toString(Charsets.UTF_8).trim())
+            }
+        }
+        // An app may read its own log lines; the Java half of the SDK writes there.
+        val system = withContext(Dispatchers.IO) {
+            runCatching {
+                Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-t", "1500")).inputStream.bufferedReader().useLines { lines ->
+                    lines.filter { it.contains("discord", ignoreCase = true) }.toList().takeLast(40)
+                }
+            }.getOrDefault(emptyList())
+        }
+        return head + "--- Android log ---\n" + system.joinToString("\n")
+    }
+
     private fun start(): Boolean {
         if (started) return true
         if (!bundled) return false
@@ -86,6 +130,11 @@ class DiscordPresence(
                 DiscordBridge.runCallbacks()
             }
             status = ""
+            return
+        }
+        val problem = discordProblem()
+        if (problem != null) {
+            status = problem
             return
         }
         if (!start()) return

@@ -11,4 +11,5 @@ internal object DiscordBridge {
     external fun runCallbacks()
     external fun state(): Int
     external fun error(): ByteArray
+    external fun log(): ByteArray
 }

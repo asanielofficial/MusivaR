@@ -4,7 +4,9 @@
 #include "discordpp.h"
 
 #include <jni.h>
+#include <deque>
 #include <memory>
+#include <mutex>
 #include <string>
 
 namespace {
@@ -12,6 +14,25 @@ namespace {
 std::shared_ptr<discordpp::Client> client;
 std::string lastError;
 int updateState = 0; // 0 nothing sent, 1 waiting, 2 accepted, 3 refused
+
+// The SDK's own recent messages, for the details screen. They can arrive on any thread.
+std::deque<std::string> logLines;
+std::mutex logLock;
+
+void remember(std::string line) {
+    std::lock_guard<std::mutex> guard(logLock);
+    logLines.push_back(std::move(line));
+    while (logLines.size() > 40) logLines.pop_front();
+}
+
+jbyteArray bytesOf(JNIEnv* env, const std::string& s) {
+    const auto length = static_cast<jsize>(s.size());
+    jbyteArray out = env->NewByteArray(length);
+    if (out != nullptr && length > 0) {
+        env->SetByteArrayRegion(out, 0, length, reinterpret_cast<const jbyte*>(s.data()));
+    }
+    return out;
+}
 
 // Text arrives as UTF-8 bytes: JNI's own string conversion mangles emoji.
 std::string text(JNIEnv* env, jbyteArray bytes) {
@@ -26,10 +47,18 @@ std::string text(JNIEnv* env, jbyteArray bytes) {
 
 extern "C" {
 
+// Without this, loading the bridge would find and run the SDK's own JNI_OnLoad a second time.
+JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM*, void*) {
+    return JNI_VERSION_1_6;
+}
+
 JNIEXPORT void JNICALL
 Java_com_varispeed_player_discord_DiscordBridge_start(JNIEnv*, jobject, jlong applicationId) {
     if (client) return;
     client = std::make_shared<discordpp::Client>();
+    client->AddLogCallback(
+        [](std::string message, discordpp::LoggingSeverity) { remember(std::move(message)); },
+        discordpp::LoggingSeverity::Info);
     client->SetApplicationId(static_cast<uint64_t>(applicationId));
 }
 
@@ -84,12 +113,20 @@ Java_com_varispeed_player_discord_DiscordBridge_state(JNIEnv*, jobject) {
 
 JNIEXPORT jbyteArray JNICALL
 Java_com_varispeed_player_discord_DiscordBridge_error(JNIEnv* env, jobject) {
-    const auto length = static_cast<jsize>(lastError.size());
-    jbyteArray out = env->NewByteArray(length);
-    if (out != nullptr && length > 0) {
-        env->SetByteArrayRegion(out, 0, length, reinterpret_cast<const jbyte*>(lastError.data()));
+    return bytesOf(env, lastError);
+}
+
+JNIEXPORT jbyteArray JNICALL
+Java_com_varispeed_player_discord_DiscordBridge_log(JNIEnv* env, jobject) {
+    std::string all;
+    {
+        std::lock_guard<std::mutex> guard(logLock);
+        for (const auto& line : logLines) {
+            all += line;
+            if (all.back() != '\n') all += '\n';
+        }
     }
-    return out;
+    return bytesOf(env, all);
 }
 
 } // extern "C"

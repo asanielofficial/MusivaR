@@ -422,3 +422,7 @@ Follows the two new upstream commits (selection and background looks, effects no
 - Album art is looked up on MusicBrainz / Cover Art Archive (can be turned off).
 - Uses Discord's official Social SDK. Building: CI downloads it from a private repository with the `DISCORD_SDK_TOKEN` secret; without it the app builds without this feature.
 
+## Update 60 — Discord troubleshooting
+- Settings → Playback → Discord → **Show details** lists what Discord presence is doing, with a Copy button.
+- The status line now says when Discord isn't installed or is too old to accept presence.
+
